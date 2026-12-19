@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import AiDraft from "@/components/AiDraft";
+import AiSummary from "@/components/AiSummary";
 import Shell, { loadMembers } from "@/components/Shell";
 import { api, inr, waLink } from "@/lib/api";
 
@@ -49,9 +51,11 @@ export default function ContactDetail() {
             💬 WhatsApp
           </a>
         )}
+        <AiDraft endpoint="/agents/followup-draft" payload={{ contact_id: contact.id }} phone={contact.phone} />
         <button className="btn-ghost !border-rose-200 !text-rose-700 hover:!bg-rose-50" onClick={remove}>Delete</button>
       </div>
     }>
+      <div className="mb-6"><AiSummary contactId={contact.id} /></div>
       <div className="grid gap-6 lg:grid-cols-12">
         <section className="card space-y-4 lg:col-span-4">
           <div className="flex items-center gap-3">

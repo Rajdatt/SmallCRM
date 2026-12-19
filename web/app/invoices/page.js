@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import AiDraft from "@/components/AiDraft";
 import Pagination from "@/components/Pagination";
 import Shell from "@/components/Shell";
 import { api, inr } from "@/lib/api";
@@ -75,6 +76,10 @@ export default function Invoices() {
               <button className="btn-ghost !px-3 !py-1.5 text-sm" onClick={() => toggleStatus(inv)}>
                 Mark {inv.status === "paid" ? "unpaid" : "paid"}
               </button>
+              {inv.status === "unpaid" && (
+                <AiDraft endpoint="/agents/payment-reminder" payload={{ invoice_id: inv.id }}
+                  phone={inv.contact_phone} label="✨ AI reminder" />
+              )}
             </div>
           </div>
         ))}

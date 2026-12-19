@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import AiBrief from "@/components/AiBrief";
 import Shell from "@/components/Shell";
 import { api, inr } from "@/lib/api";
 
@@ -33,6 +34,7 @@ export default function Dashboard() {
       action={<Link href="/pipeline" className="btn">+ New deal</Link>}
     >
       {error && <p className="card mb-4 font-semibold text-rose-700">{error}</p>}
+      <AiBrief />
       {!data && !error && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (

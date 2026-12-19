@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import AiDraft from "@/components/AiDraft";
 import ContactPicker from "@/components/ContactPicker";
 import Pagination from "@/components/Pagination";
 import Shell, { AssigneeFilter, assigneeQuery, loadMembers } from "@/components/Shell";
@@ -136,6 +137,9 @@ function TaskRow({ task, onToggle, onRemove }) {
           task.overdue ? "bg-red-100 text-red-700" : "bg-violet-100 text-violet-800"}`}>
           {task.overdue ? "Overdue · " : ""}{task.due_date}
         </span>
+      )}
+      {task.contact_id && !task.done && (
+        <AiDraft endpoint="/agents/followup-draft" payload={{ followup_id: task.id }} phone={task.contact_phone} />
       )}
       <button className="text-sm font-bold text-red-500" onClick={() => onRemove(task)}>Delete</button>
     </li>

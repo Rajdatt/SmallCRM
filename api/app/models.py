@@ -164,3 +164,15 @@ class Feedback(Base):
     name = Column(String(120), default="")
     phone = Column(String(30), default="")
     created_at = Column(DateTime, default=utcnow)
+
+
+class AiUsage(Base):
+    """One row per AI agent call, for cost accounting per workspace."""
+    __tablename__ = "ai_usage"
+    __table_args__ = (Index("ix_ai_usage_workspace_created", "workspace_id", "created_at"),)
+    id = Column(Integer, primary_key=True)
+    workspace_id = Column(Integer, ForeignKey("workspaces.id"), nullable=False, index=True)
+    agent = Column(String(40), nullable=False)
+    input_tokens = Column(Integer, default=0)
+    output_tokens = Column(Integer, default=0)
+    created_at = Column(DateTime, default=utcnow)

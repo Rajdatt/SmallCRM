@@ -18,6 +18,7 @@ from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session
 
 from . import mailer
+from .agents.routes import router as agents_router
 from .auth import current_user, hash_password, make_token, verify_password
 from .db import Base, engine, get_db, wait_for_db
 from .models import (Activity, Contact, Deal, Feedback, Invite, Invoice, InvoiceItem,
@@ -32,6 +33,8 @@ app.add_middleware(
     CORSMiddleware, allow_origins=origins, allow_credentials=True,
     allow_methods=["*"], allow_headers=["*"],
 )
+
+app.include_router(agents_router)
 
 STAGES = ["new", "talking", "quote_sent", "won", "lost"]
 MAX_MEMBERS = 25  # built for teams of 3–25, still dead-simple
@@ -165,6 +168,7 @@ def task_out(db, t: Task, user_names=None, contacts=None):
         "id": t.id, "title": t.title, "done": bool(t.done),
         "due_date": t.due_date.isoformat() if t.due_date else None,
         "contact_id": t.contact_id, "contact_name": contact.name if contact else "",
+        "contact_phone": contact.phone if contact else "",
         "deal_id": t.deal_id, "assignee_id": t.assignee_id,
         "assignee_name": assignee_name(db, t.assignee_id, user_names),
         "overdue": bool(t.due_date and not t.done and t.due_date < date.today()),

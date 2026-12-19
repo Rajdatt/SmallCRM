@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import AiUsage from "@/components/AiUsage";
 import Shell from "@/components/Shell";
 import { api, assetUrl, getUser } from "@/lib/api";
 
@@ -161,6 +162,7 @@ export default function Settings() {
               ? <button className="btn">Save business profile</button>
               : <p className="text-sm text-slate-500">Only the owner or an admin can edit the business profile.</p>}
           </form>
+          {canManage && <AiUsage />}
           <h3 className="mb-1 mt-5 font-black">Feedback link</h3>
           <p className="break-all rounded-xl bg-violet-50 p-3 text-sm font-semibold">{feedbackLink}</p>
           <p className="mt-4 text-sm text-slate-500">

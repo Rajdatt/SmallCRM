@@ -54,6 +54,15 @@ Built from Razorpay's [Fix My Itch](https://razorpay.com/m/fix-my-itch/) problem
   dashboard.
 - **Dashboard** — today's follow-ups, overdue count, pipeline value, won this
   month, unpaid invoice total, recent feedback.
+- **AI agents (optional)** — ✨ buttons that draft, never send: follow-up
+  messages (WhatsApp + email) from the Follow-ups and contact pages, a 2-3
+  line lead summary on each contact, payment reminders on unpaid invoices,
+  and a morning brief on the dashboard. Drafts match the contact's language
+  (Hinglish notes → Hinglish draft). Set `ANTHROPIC_API_KEY` (and optionally
+  `AI_MODEL`, default `claude-haiku-4-5`) in the server `.env` to switch them
+  on; without a key the buttons say "AI not configured" and everything else
+  works as before. Usage per workspace is capped at 60 calls/hour and logged
+  in the `ai_usage` table; owners/admins see monthly totals in Settings.
 
 ## Stack
 
@@ -206,3 +215,7 @@ cloudflared tunnel --url http://localhost:8000   # API (set NEXT_PUBLIC_API_URL 
 - Razorpay payment links on invoices
 - Invoice payment reminders by email
 - Recurring invoices, reports, and a mobile PWA install prompt
+
+## License
+
+MIT — see [LICENSE](LICENSE).

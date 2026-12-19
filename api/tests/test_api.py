@@ -201,3 +201,82 @@ def test_assignee_filtering(client, owner):
     r = client.get("/dashboard", headers=h)
     assert any(t["title"] == "My follow-up" for t in r.json()["my_tasks"])
     assert any(m["id"] == my_id and m["open_deals"] >= 1 for m in r.json()["team_summary"])
+
+
+def test_cross_workspace_references_rejected(client, owner):
+    other = client.post("/auth/signup", json={
+        "name": "Other", "email": "other-tenant@example.com", "password": "secret1",
+        "business_name": "Other Co"}).json()
+    other_h = {"Authorization": f"Bearer {other['token']}"}
+
+    c = client.post("/contacts", json={"name": "Prem Contact"}, headers=owner["headers"]).json()
+    d = client.post("/deals", json={"title": "Prem Deal", "contact_id": c["id"]}, headers=owner["headers"]).json()
+
+    # Another workspace cannot link to Prem's contact, deal, or user
+    assert client.post("/contacts", json={"name": "Bad", "assignee_id": owner["user"]["id"]}, headers=other_h).status_code == 404
+    assert client.post("/deals", json={"title": "Bad", "contact_id": c["id"]}, headers=other_h).status_code == 404
+    assert client.post("/tasks", json={"title": "Bad", "deal_id": d["id"]}, headers=other_h).status_code == 404
+    assert client.post("/invoices", json={
+        "contact_id": c["id"], "items": [{"description": "Item", "qty": 1, "rate": 100}],
+    }, headers=other_h).status_code == 404
+
+
+def test_delete_clears_linked_references(client):
+    ws_owner = client.post("/auth/signup", json={
+        "name": "Cleanup Owner", "email": "cleanup@example.com", "password": "secret1",
+        "business_name": "Cleanup Co"}).json()
+    h = {"Authorization": f"Bearer {ws_owner['token']}"}
+
+    # Invite and sign up a teammate
+    client.post("/workspace/members", json={"email": "temp@example.com"}, headers=h)
+    teammate = client.post("/auth/signup", json={
+        "name": "Temp", "email": "temp@example.com", "password": "secret1"}).json()
+    tid = teammate["user"]["id"]
+
+    c = client.post("/contacts", json={"name": "Linked Contact", "assignee_id": tid}, headers=h).json()
+    d = client.post("/deals", json={"title": "Linked Deal", "contact_id": c["id"], "assignee_id": tid}, headers=h).json()
+    t = client.post("/tasks", json={"title": "Linked Task", "contact_id": c["id"], "deal_id": d["id"], "assignee_id": tid}, headers=h).json()
+    inv = client.post("/invoices", json={
+        "contact_id": c["id"], "deal_id": d["id"],
+        "items": [{"description": "Work", "qty": 1, "rate": 500}],
+    }, headers=h).json()
+
+    # Removing teammate clears assignee_id without breaking records
+    assert client.delete(f"/workspace/members/{tid}", headers=h).status_code == 200
+    assert client.get(f"/contacts/{c['id']}", headers=h).json()["assignee_id"] is None
+
+    # Deleting deal clears deal_id on tasks and invoices
+    assert client.delete(f"/deals/{d['id']}", headers=h).status_code == 200
+    tasks = client.get("/tasks", headers=h).json()
+    assert next(x for x in tasks if x["id"] == t["id"])["deal_id"] is None
+    assert client.get(f"/invoices/{inv['id']}", headers=h).json()["deal_id"] is None
+
+    # Deleting contact clears contact_id on tasks and invoices
+    assert client.delete(f"/contacts/{c['id']}", headers=h).status_code == 200
+    tasks = client.get("/tasks", headers=h).json()
+    assert next(x for x in tasks if x["id"] == t["id"])["contact_id"] is None
+    assert client.get(f"/invoices/{inv['id']}", headers=h).json()["contact_id"] is None
+
+
+def test_pagination_endpoints(client, owner):
+    h = owner["headers"]
+    res = client.get("/contacts", params={"page": 1, "limit": 1}, headers=h)
+    assert res.status_code == 200
+    body = res.json()
+    assert len(body["items"]) == 1 and body["total"] >= 1 and body["pages"] >= 1
+
+    res = client.get("/deals", params={"page": 1, "limit": 1}, headers=h)
+    assert res.status_code == 200
+    assert "deals" in res.json() and "totals" in res.json() and res.json()["page"] == 1
+
+    res = client.get("/tasks", params={"page": 1, "limit": 1, "done": "false"}, headers=h)
+    assert res.status_code == 200
+    assert "items" in res.json() and res.json()["page"] == 1
+
+    res = client.get("/invoices", params={"page": 1, "limit": 1}, headers=h)
+    assert res.status_code == 200
+    assert "items" in res.json() and "unpaid_total" in res.json()
+
+    res = client.get("/feedback", params={"page": 1, "limit": 1}, headers=h)
+    assert res.status_code == 200
+    assert "items" in res.json() and "counts" in res.json()

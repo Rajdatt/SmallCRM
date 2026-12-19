@@ -162,6 +162,43 @@ known/unknown emails, reset flow, single-use and expired token rejection), and d
 4. MySQL data lives in the `mysql-data` volume and logos in `api-data` —
    back up both regularly (e.g. `mysqldump` on a cron).
 
+## Low-budget / One-go deploy options
+
+### 1. Render (Blueprint — zero-config free tier)
+This repo includes [render.yaml](render.yaml) to deploy both `smallcrm-api` and `smallcrm-web` together:
+1. Push this repo to GitHub.
+2. In Render Dashboard, click **New → Blueprint** and select your repo.
+3. Render creates both services and generates `JWT_SECRET` automatically.
+4. For persistent data beyond Render's free ephemeral filesystem, attach a free/low-cost MySQL database (e.g., Aiven/TiDB Cloud/Railway) as `DATABASE_URL` on `smallcrm-api`.
+
+### 2. Fly.io (persistent SQLite volume, scale-to-zero)
+Configs are ready in [api/fly.toml](api/fly.toml) and [web/fly.toml](web/fly.toml):
+```bash
+# Deploy API (with persistent /data volume for SQLite + logos)
+cd api
+fly launch --copy-config --no-deploy
+fly secrets set JWT_SECRET="$(openssl rand -hex 32)"
+fly deploy
+
+# Deploy Web (point NEXT_PUBLIC_API_URL to your API app URL)
+cd ../web
+fly launch --copy-config --no-deploy
+fly deploy --build-arg NEXT_PUBLIC_API_URL="https://<your-api-app>.fly.dev"
+```
+
+### 3. Railway
+1. Create a Railway project and add **MySQL** + two services from your GitHub repo: root `/api` and root `/web`.
+2. On `/api`, set `DATABASE_URL` to `${{MySQL.MYSQL_URL}}` (with `mysql+pymysql://`), `JWT_SECRET`, `CORS_ORIGINS`, `APP_URL`, and `UPLOAD_DIR=/data/uploads` (with a volume mounted at `/data`).
+3. On `/web`, set `NEXT_PUBLIC_API_URL` to your `/api` public URL.
+
+### 4. Local PC + Cloudflare Tunnel (₹0 server cost)
+Run the stack on any spare PC/laptop via Docker and expose it securely without a static IP:
+```bash
+docker compose up -d --build
+cloudflared tunnel --url http://localhost:3000   # Web
+cloudflared tunnel --url http://localhost:8000   # API (set NEXT_PUBLIC_API_URL + CORS_ORIGINS to tunnel URLs)
+```
+
 ## Roadmap
 
 - WhatsApp reminders for follow-ups and unpaid invoices

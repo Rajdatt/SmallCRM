@@ -1,20 +1,26 @@
 "use client";
-import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import Pagination from "@/components/Pagination";
 import Shell from "@/components/Shell";
 import { api, getWorkspace, waLink } from "@/lib/api";
 
 const EMOJI = { happy: "😀", okay: "😐", sad: "😞" };
+const LIMIT = 24;
 
 export default function Feedback() {
   const [data, setData] = useState(null);
+  const [page, setPage] = useState(1);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const workspace = typeof window !== "undefined" ? getWorkspace() : null;
   const link = workspace && typeof window !== "undefined"
     ? `${window.location.origin}/f/${workspace.slug}` : "";
 
-  useEffect(() => { api("/feedback").then(setData).catch((e) => setError(e.message)); }, []);
+  const load = useCallback(async () => {
+    setData(await api(`/feedback?page=${page}&limit=${LIMIT}`));
+  }, [page]);
+
+  useEffect(() => { load().catch((e) => setError(e.message)); }, [load]);
 
   return (
     <Shell title="Customer feedback">
@@ -48,7 +54,7 @@ export default function Feedback() {
           {data.items.length === 0 && <p className="card text-slate-500">No feedback yet. Share your link above.</p>}
           <div className="grid gap-3 sm:grid-cols-2">
             {data.items.map((f) => (
-              <div key={f.id} className="card">
+              <div key={f.id} className="card min-w-0 break-words">
                 <p className="text-2xl">{EMOJI[f.rating]}</p>
                 {f.comment && <p className="mt-1 font-semibold">“{f.comment}”</p>}
                 <p className="mt-1 text-sm text-slate-500">
@@ -62,6 +68,7 @@ export default function Feedback() {
               </div>
             ))}
           </div>
+          <Pagination page={data.page || page} pages={data.pages || 1} total={data.total || 0} limit={LIMIT} onPage={setPage} />
         </>
       )}
     </Shell>

@@ -51,7 +51,7 @@ def current_user(
         payload = jwt.decode(creds.credentials, SECRET, algorithms=[ALGO])
     except jwt.PyJWTError:
         raise HTTPException(401, "Session expired, please log in again")
-    user = db.query(User).get(int(payload["sub"]))
+    user = db.get(User, int(payload["sub"]))
     if not user:
         raise HTTPException(401, "User not found")
     return user

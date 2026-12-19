@@ -2,6 +2,7 @@
 import csv
 import hashlib
 import io
+import math
 import os
 import re
 import secrets
@@ -13,7 +14,7 @@ from fastapi import Depends, FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from sqlalchemy import func, or_
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session
 
 from . import mailer
@@ -94,45 +95,86 @@ def ws_contact(db, user, contact_id):
     return c
 
 
-def assignee_name(db, assignee_id):
+def check_workspace_refs(db, workspace_id: int, contact_id=None, deal_id=None, assignee_id=None):
+    """Ensure optional foreign-key references belong to the caller's workspace."""
+    if contact_id is not None and not db.query(Contact).filter_by(id=contact_id, workspace_id=workspace_id).first():
+        raise HTTPException(404, "Contact not found")
+    if deal_id is not None and not db.query(Deal).filter_by(id=deal_id, workspace_id=workspace_id).first():
+        raise HTTPException(404, "Deal not found")
+    if assignee_id is not None and not db.query(User).filter_by(id=assignee_id, workspace_id=workspace_id).first():
+        raise HTTPException(404, "Assignee not found")
+
+
+def assignee_name(db, assignee_id, user_names=None):
     if not assignee_id:
         return ""
-    u = db.query(User).get(assignee_id)
+    if user_names is not None:
+        return user_names.get(assignee_id, "")
+    u = db.get(User, assignee_id)
     return u.name if u else ""
 
 
-def contact_out(db, c: Contact):
+def workspace_user_names(db, workspace_id: int) -> dict[int, str]:
+    return {uid: name for uid, name in db.query(User.id, User.name).filter_by(workspace_id=workspace_id).all()}
+
+
+def contact_map(db, workspace_id: int, contact_ids) -> dict[int, Contact]:
+    ids = {cid for cid in contact_ids if cid}
+    if not ids:
+        return {}
+    return {
+        c.id: c
+        for c in db.query(Contact).filter(Contact.workspace_id == workspace_id, Contact.id.in_(ids)).all()
+    }
+
+
+def paginate(query, page: int, limit: int):
+    page = max(1, page)
+    limit = max(1, min(limit, 100))
+    total = query.order_by(None).count()
+    pages = max(1, math.ceil(total / limit))
+    items = query.offset((page - 1) * limit).limit(limit).all()
+    return items, total, page, limit, pages
+
+
+def contact_out(db, c: Contact, user_names=None):
     return {k: getattr(c, k) for k in
             ("id", "name", "phone", "email", "company", "tags", "source", "notes")} | {
-        "assignee_id": c.assignee_id, "assignee_name": assignee_name(db, c.assignee_id),
+        "assignee_id": c.assignee_id, "assignee_name": assignee_name(db, c.assignee_id, user_names),
         "created_at": c.created_at.isoformat() if c.created_at else None}
 
 
-def deal_out(db, d: Deal):
-    contact = db.query(Contact).get(d.contact_id) if d.contact_id else None
+def deal_out(db, d: Deal, user_names=None, contacts=None):
+    contact = contacts.get(d.contact_id) if (contacts is not None and d.contact_id) else (
+        db.get(Contact, d.contact_id) if d.contact_id else None
+    )
     return {
         "id": d.id, "title": d.title, "value": d.value, "stage": d.stage,
         "contact_id": d.contact_id, "contact_name": contact.name if contact else "",
         "expected_close": d.expected_close.isoformat() if d.expected_close else None,
-        "assignee_id": d.assignee_id, "assignee_name": assignee_name(db, d.assignee_id),
+        "assignee_id": d.assignee_id, "assignee_name": assignee_name(db, d.assignee_id, user_names),
         "created_at": d.created_at.isoformat() if d.created_at else None,
     }
 
 
-def task_out(db, t: Task):
-    contact = db.query(Contact).get(t.contact_id) if t.contact_id else None
+def task_out(db, t: Task, user_names=None, contacts=None):
+    contact = contacts.get(t.contact_id) if (contacts is not None and t.contact_id) else (
+        db.get(Contact, t.contact_id) if t.contact_id else None
+    )
     return {
         "id": t.id, "title": t.title, "done": bool(t.done),
         "due_date": t.due_date.isoformat() if t.due_date else None,
         "contact_id": t.contact_id, "contact_name": contact.name if contact else "",
         "deal_id": t.deal_id, "assignee_id": t.assignee_id,
-        "assignee_name": assignee_name(db, t.assignee_id),
+        "assignee_name": assignee_name(db, t.assignee_id, user_names),
         "overdue": bool(t.due_date and not t.done and t.due_date < date.today()),
     }
 
 
-def invoice_out(db, inv: Invoice, with_items=False):
-    contact = db.query(Contact).get(inv.contact_id) if inv.contact_id else None
+def invoice_out(db, inv: Invoice, with_items=False, contacts=None):
+    contact = contacts.get(inv.contact_id) if (contacts is not None and inv.contact_id) else (
+        db.get(Contact, inv.contact_id) if inv.contact_id else None
+    )
     out = {
         "id": inv.id, "number": inv.number, "status": inv.status,
         "contact_id": inv.contact_id, "contact_name": contact.name if contact else "",
@@ -150,7 +192,7 @@ def invoice_out(db, inv: Invoice, with_items=False):
             {"id": i.id, "description": i.description, "qty": i.qty, "rate": i.rate,
              "amount": round(i.qty * i.rate, 2)} for i in inv.items
         ]
-        ws = db.query(Workspace).get(inv.workspace_id)
+        ws = db.get(Workspace, inv.workspace_id)
         out["workspace_name"] = ws.name if ws else ""
         out["workspace_address"] = (ws.address or "") if ws else ""
         out["workspace_phone"] = (ws.phone or "") if ws else ""
@@ -165,7 +207,7 @@ def feedback_out(f: Feedback):
 
 
 def auth_out(db, user: User):
-    ws = db.query(Workspace).get(user.workspace_id)
+    ws = db.get(Workspace, user.workspace_id)
     return {
         "token": make_token(user),
         "user": {"id": user.id, "name": user.name, "email": user.email, "role": user.role},
@@ -304,7 +346,7 @@ def signup(body: SignupIn, db: Session = Depends(get_db)):
     db.add(user)
     db.commit()
     db.refresh(user)
-    ws = db.query(Workspace).get(workspace_id)
+    ws = db.get(Workspace, workspace_id)
     mailer.send_welcome_email(email, user.name, ws.name if ws else "your workspace")
     return auth_out(db, user)
 
@@ -350,7 +392,7 @@ def reset_password(body: ResetPasswordIn, db: Session = Depends(get_db)):
         token_hash=_token_hash(body.token.strip())).first()
     if not row or row.used_at is not None or row.expires_at < utcnow():
         raise HTTPException(400, "This reset link is invalid or has expired. Please request a new one.")
-    user = db.query(User).get(row.user_id)
+    user = db.get(User, row.user_id)
     if not user:
         raise HTTPException(400, "This reset link is invalid or has expired. Please request a new one.")
     user.password_hash = hash_password(body.new_password)
@@ -371,14 +413,14 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
 
 @app.get("/workspace")
 def get_workspace(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return workspace_out(db.query(Workspace).get(user.workspace_id))
+    return workspace_out(db.get(Workspace, user.workspace_id))
 
 
 @app.patch("/workspace")
 def update_workspace(body: WorkspaceIn, user: User = Depends(current_user),
                      db: Session = Depends(get_db)):
     require_manager(user)
-    ws = db.query(Workspace).get(user.workspace_id)
+    ws = db.get(Workspace, user.workspace_id)
     if body.name is not None and body.name.strip():
         ws.name = body.name.strip()
     if body.address is not None:
@@ -403,7 +445,7 @@ async def upload_logo(file: UploadFile = File(...), user: User = Depends(current
         raise HTTPException(400, "Logo is too large — please use an image under 2 MB")
     if not data or not valid_logo_bytes(content_type, data):
         raise HTTPException(400, "That file does not look like a valid image")
-    ws = db.query(Workspace).get(user.workspace_id)
+    ws = db.get(Workspace, user.workspace_id)
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     filename = f"ws{ws.id}-{secrets.token_hex(8)}{LOGO_TYPES[content_type]}"
     (UPLOAD_DIR / filename).write_bytes(data)
@@ -417,7 +459,7 @@ async def upload_logo(file: UploadFile = File(...), user: User = Depends(current
 @app.delete("/workspace/logo")
 def remove_logo(user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_manager(user)
-    ws = db.query(Workspace).get(user.workspace_id)
+    ws = db.get(Workspace, user.workspace_id)
     if ws.logo_filename:
         (UPLOAD_DIR / ws.logo_filename).unlink(missing_ok=True)
         ws.logo_filename = None
@@ -470,7 +512,7 @@ def add_member(body: MemberIn, user: User = Depends(current_user), db: Session =
         raise HTTPException(400, "This email is already invited")
     db.add(Invite(email=email, role=body.role, workspace_id=user.workspace_id))
     db.commit()
-    ws = db.query(Workspace).get(user.workspace_id)
+    ws = db.get(Workspace, user.workspace_id)
     mailer.send_invite_email(email, ws.name if ws else "your workspace", user.name)
     return {"ok": True, "message": f"Invite email sent to {email} — they sign up with that email and join your workspace."}
 
@@ -486,6 +528,11 @@ def remove_member(member_id: int, user: User = Depends(current_user), db: Sessio
         raise HTTPException(400, "The owner cannot be removed")
     if target.id == user.id:
         raise HTTPException(400, "You cannot remove yourself")
+    db.query(Contact).filter_by(workspace_id=user.workspace_id, assignee_id=target.id).update({"assignee_id": None})
+    db.query(Deal).filter_by(workspace_id=user.workspace_id, assignee_id=target.id).update({"assignee_id": None})
+    db.query(Task).filter_by(workspace_id=user.workspace_id, assignee_id=target.id).update({"assignee_id": None})
+    db.query(Activity).filter_by(workspace_id=user.workspace_id, created_by_id=target.id).update({"created_by_id": None})
+    db.query(PasswordResetToken).filter_by(user_id=target.id).delete()
     db.delete(target)
     db.commit()
     return {"ok": True}
@@ -511,6 +558,7 @@ def change_role(member_id: int, body: RoleIn, user: User = Depends(current_user)
 # ---------- contacts ----------
 @app.get("/contacts")
 def list_contacts(q: str = "", assignee_id: Optional[int] = None, mine: bool = False,
+                  page: Optional[int] = None, limit: int = 24,
                   user: User = Depends(current_user), db: Session = Depends(get_db)):
     query = db.query(Contact).filter_by(workspace_id=user.workspace_id)
     if mine:
@@ -521,11 +569,20 @@ def list_contacts(q: str = "", assignee_id: Optional[int] = None, mine: bool = F
         like = f"%{q}%"
         query = query.filter(or_(Contact.name.ilike(like), Contact.phone.ilike(like),
                                  Contact.company.ilike(like), Contact.email.ilike(like)))
-    return [contact_out(db, c) for c in query.order_by(Contact.created_at.desc()).all()]
+    query = query.order_by(Contact.created_at.desc(), Contact.id.desc())
+    user_names = workspace_user_names(db, user.workspace_id)
+    if page is not None:
+        rows, total, page, limit, pages = paginate(query, page, limit)
+        return {
+            "items": [contact_out(db, c, user_names) for c in rows],
+            "total": total, "page": page, "limit": limit, "pages": pages,
+        }
+    return [contact_out(db, c, user_names) for c in query.all()]
 
 
 @app.post("/contacts")
 def create_contact(body: ContactIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    check_workspace_refs(db, user.workspace_id, assignee_id=body.assignee_id)
     c = Contact(workspace_id=user.workspace_id, **body.model_dump())
     db.add(c)
     db.commit()
@@ -549,6 +606,7 @@ def get_contact(contact_id: int, user: User = Depends(current_user), db: Session
 def update_contact(contact_id: int, body: ContactIn, user: User = Depends(current_user),
                    db: Session = Depends(get_db)):
     c = ws_contact(db, user, contact_id)
+    check_workspace_refs(db, user.workspace_id, assignee_id=body.assignee_id)
     for k, v in body.model_dump().items():
         setattr(c, k, v)
     db.commit()
@@ -559,6 +617,9 @@ def update_contact(contact_id: int, body: ContactIn, user: User = Depends(curren
 def delete_contact(contact_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     c = ws_contact(db, user, contact_id)
     db.query(Activity).filter_by(contact_id=c.id).delete()
+    db.query(Deal).filter_by(workspace_id=user.workspace_id, contact_id=c.id).update({"contact_id": None})
+    db.query(Task).filter_by(workspace_id=user.workspace_id, contact_id=c.id).update({"contact_id": None})
+    db.query(Invoice).filter_by(workspace_id=user.workspace_id, contact_id=c.id).update({"contact_id": None})
     db.delete(c)
     db.commit()
     return {"ok": True}
@@ -581,21 +642,42 @@ def add_activity(contact_id: int, body: ActivityIn, user: User = Depends(current
 # ---------- deals ----------
 @app.get("/deals")
 def list_deals(assignee_id: Optional[int] = None, mine: bool = False,
+               stage: Optional[str] = None, page: Optional[int] = None, limit: int = 50,
                user: User = Depends(current_user), db: Session = Depends(get_db)):
-    query = db.query(Deal).filter_by(workspace_id=user.workspace_id)
+    base = db.query(Deal).filter_by(workspace_id=user.workspace_id)
     if mine:
-        query = query.filter_by(assignee_id=user.id)
+        base = base.filter_by(assignee_id=user.id)
     elif assignee_id:
-        query = query.filter_by(assignee_id=assignee_id)
-    deals = query.order_by(Deal.created_at.desc()).all()
-    totals = {s: round(sum(d.value for d in deals if d.stage == s), 2) for s in STAGES}
-    return {"deals": [deal_out(db, d) for d in deals], "totals": totals, "stages": STAGES}
+        base = base.filter_by(assignee_id=assignee_id)
+
+    stage_rows = base.with_entities(Deal.stage, func.coalesce(func.sum(Deal.value), 0)).group_by(Deal.stage).all()
+    stage_map = {s: float(v) for s, v in stage_rows}
+    totals = {s: round(stage_map.get(s, 0.0), 2) for s in STAGES}
+
+    query = base
+    if stage and stage in STAGES:
+        query = query.filter(Deal.stage == stage)
+    query = query.order_by(Deal.created_at.desc(), Deal.id.desc())
+
+    user_names = workspace_user_names(db, user.workspace_id)
+    if page is not None:
+        rows, total, page, limit, pages = paginate(query, page, limit)
+        cmap = contact_map(db, user.workspace_id, [d.contact_id for d in rows])
+        return {
+            "deals": [deal_out(db, d, user_names, cmap) for d in rows],
+            "totals": totals, "stages": STAGES,
+            "total": total, "page": page, "limit": limit, "pages": pages,
+        }
+    rows = query.all()
+    cmap = contact_map(db, user.workspace_id, [d.contact_id for d in rows])
+    return {"deals": [deal_out(db, d, user_names, cmap) for d in rows], "totals": totals, "stages": STAGES}
 
 
 @app.post("/deals")
 def create_deal(body: DealIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if body.stage not in STAGES:
         raise HTTPException(400, "Unknown stage")
+    check_workspace_refs(db, user.workspace_id, contact_id=body.contact_id, assignee_id=body.assignee_id)
     d = Deal(workspace_id=user.workspace_id, **body.model_dump())
     if d.stage == "won":
         d.won_at = utcnow()
@@ -624,6 +706,8 @@ def delete_deal(deal_id: int, user: User = Depends(current_user), db: Session = 
     d = db.query(Deal).filter_by(id=deal_id, workspace_id=user.workspace_id).first()
     if not d:
         raise HTTPException(404, "Deal not found")
+    db.query(Task).filter_by(workspace_id=user.workspace_id, deal_id=d.id).update({"deal_id": None})
+    db.query(Invoice).filter_by(workspace_id=user.workspace_id, deal_id=d.id).update({"deal_id": None})
     db.delete(d)
     db.commit()
     return {"ok": True}
@@ -632,19 +716,33 @@ def delete_deal(deal_id: int, user: User = Depends(current_user), db: Session = 
 # ---------- tasks ----------
 @app.get("/tasks")
 def list_tasks(assignee_id: Optional[int] = None, mine: bool = False,
+               done: Optional[bool] = None, page: Optional[int] = None, limit: int = 30,
                user: User = Depends(current_user), db: Session = Depends(get_db)):
     query = db.query(Task).filter_by(workspace_id=user.workspace_id)
     if mine:
         query = query.filter_by(assignee_id=user.id)
     elif assignee_id:
         query = query.filter_by(assignee_id=assignee_id)
-    tasks = query \
-        .order_by(Task.done, Task.due_date.is_(None), Task.due_date).all()
-    return [task_out(db, t) for t in tasks]
+    if done is not None:
+        query = query.filter(Task.done == done)
+    query = query.order_by(Task.done, Task.due_date.is_(None), Task.due_date, Task.id.desc())
+    user_names = workspace_user_names(db, user.workspace_id)
+    if page is not None:
+        rows, total, page, limit, pages = paginate(query, page, limit)
+        cmap = contact_map(db, user.workspace_id, [t.contact_id for t in rows])
+        return {
+            "items": [task_out(db, t, user_names, cmap) for t in rows],
+            "total": total, "page": page, "limit": limit, "pages": pages,
+        }
+    rows = query.all()
+    cmap = contact_map(db, user.workspace_id, [t.contact_id for t in rows])
+    return [task_out(db, t, user_names, cmap) for t in rows]
 
 
 @app.post("/tasks")
 def create_task(body: TaskIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    check_workspace_refs(db, user.workspace_id, contact_id=body.contact_id, deal_id=body.deal_id,
+                         assignee_id=body.assignee_id)
     t = Task(workspace_id=user.workspace_id, **body.model_dump())
     db.add(t)
     db.commit()
@@ -658,6 +756,8 @@ def update_task(task_id: int, body: TaskIn, user: User = Depends(current_user),
     t = db.query(Task).filter_by(id=task_id, workspace_id=user.workspace_id).first()
     if not t:
         raise HTTPException(404, "Task not found")
+    check_workspace_refs(db, user.workspace_id, contact_id=body.contact_id, deal_id=body.deal_id,
+                         assignee_id=body.assignee_id)
     for k, v in body.model_dump().items():
         setattr(t, k, v)
     db.commit()
@@ -735,7 +835,7 @@ def export_deals(user: User = Depends(current_user), db: Session = Depends(get_d
     deals = db.query(Deal).filter_by(workspace_id=user.workspace_id).all()
     rows = [["Title", "Contact", "Value (INR)", "Stage", "Expected close"]]
     for d in deals:
-        contact = db.query(Contact).get(d.contact_id) if d.contact_id else None
+        contact = db.get(Contact, d.contact_id) if d.contact_id else None
         rows.append([d.title, contact.name if contact else "", d.value, d.stage,
                      d.expected_close.isoformat() if d.expected_close else ""])
     return csv_response(rows, "deals.csv")
@@ -743,16 +843,32 @@ def export_deals(user: User = Depends(current_user), db: Session = Depends(get_d
 
 # ---------- invoices ----------
 @app.get("/invoices")
-def list_invoices(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    invoices = db.query(Invoice).filter_by(workspace_id=user.workspace_id) \
-        .order_by(Invoice.created_at.desc()).all()
-    return [invoice_out(db, i) for i in invoices]
+def list_invoices(status: Optional[str] = None, page: Optional[int] = None, limit: int = 24,
+                  user: User = Depends(current_user), db: Session = Depends(get_db)):
+    query = db.query(Invoice).filter_by(workspace_id=user.workspace_id)
+    if status in ("paid", "unpaid"):
+        query = query.filter(Invoice.status == status)
+    query = query.order_by(Invoice.created_at.desc(), Invoice.id.desc())
+    if page is not None:
+        unpaid_total = db.query(func.coalesce(func.sum(Invoice.total), 0)) \
+            .filter_by(workspace_id=user.workspace_id, status="unpaid").scalar()
+        rows, total, page, limit, pages = paginate(query, page, limit)
+        cmap = contact_map(db, user.workspace_id, [i.contact_id for i in rows])
+        return {
+            "items": [invoice_out(db, i, contacts=cmap) for i in rows],
+            "unpaid_total": round(float(unpaid_total), 2),
+            "total": total, "page": page, "limit": limit, "pages": pages,
+        }
+    rows = query.all()
+    cmap = contact_map(db, user.workspace_id, [i.contact_id for i in rows])
+    return [invoice_out(db, i, contacts=cmap) for i in rows]
 
 
 @app.post("/invoices")
 def create_invoice(body: InvoiceIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if not body.items:
         raise HTTPException(400, "Add at least one item")
+    check_workspace_refs(db, user.workspace_id, contact_id=body.contact_id, deal_id=body.deal_id)
     subtotal = round(sum(i.qty * i.rate for i in body.items), 2)
     gst_amount = round(subtotal * body.gst_percent / 100, 2)
     count = db.query(Invoice).filter_by(workspace_id=user.workspace_id).count()
@@ -814,10 +930,21 @@ def submit_feedback(slug: str, body: FeedbackIn, db: Session = Depends(get_db)):
 
 
 @app.get("/feedback")
-def list_feedback(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    items = db.query(Feedback).filter_by(workspace_id=user.workspace_id) \
-        .order_by(Feedback.created_at.desc()).all()
-    counts = {r: sum(1 for f in items if f.rating == r) for r in ("happy", "okay", "sad")}
+def list_feedback(page: Optional[int] = None, limit: int = 24,
+                  user: User = Depends(current_user), db: Session = Depends(get_db)):
+    base = db.query(Feedback).filter_by(workspace_id=user.workspace_id)
+    count_rows = base.with_entities(Feedback.rating, func.count(Feedback.id)).group_by(Feedback.rating).all()
+    count_map = {r: c for r, c in count_rows}
+    counts = {r: int(count_map.get(r, 0)) for r in ("happy", "okay", "sad")}
+    query = base.order_by(Feedback.created_at.desc(), Feedback.id.desc())
+    if page is not None:
+        rows, total, page, limit, pages = paginate(query, page, limit)
+        return {
+            "counts": counts,
+            "items": [feedback_out(f) for f in rows],
+            "total": total, "page": page, "limit": limit, "pages": pages,
+        }
+    items = query.all()
     return {"counts": counts, "items": [feedback_out(f) for f in items]}
 
 
@@ -825,37 +952,83 @@ def list_feedback(user: User = Depends(current_user), db: Session = Depends(get_
 @app.get("/dashboard")
 def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db)):
     today = date.today()
-    tasks = db.query(Task).filter_by(workspace_id=user.workspace_id, done=False).all()
-    today_tasks = [t for t in tasks if t.due_date and t.due_date <= today]
-    overdue = [t for t in tasks if t.due_date and t.due_date < today]
-    deals = db.query(Deal).filter_by(workspace_id=user.workspace_id).all()
-    pipeline_value = round(sum(d.value for d in deals if d.stage in ("new", "talking", "quote_sent")), 2)
-    won_this_month = round(sum(
-        d.value for d in deals
-        if d.stage == "won" and d.won_at and d.won_at.year == today.year and d.won_at.month == today.month
-    ), 2)
+    month_start = datetime(today.year, today.month, 1)
+    next_month = datetime(today.year + (today.month // 12), (today.month % 12) + 1, 1)
+
+    user_names = workspace_user_names(db, user.workspace_id)
+
+    open_due_q = db.query(Task).filter(
+        Task.workspace_id == user.workspace_id,
+        Task.done.is_(False),
+        Task.due_date.isnot(None),
+        Task.due_date <= today,
+    ).order_by(Task.due_date, Task.id.desc())
+    today_tasks = open_due_q.limit(50).all()
+    my_tasks = open_due_q.filter(Task.assignee_id == user.id).limit(50).all()
+    overdue_count = db.query(func.count(Task.id)).filter(
+        Task.workspace_id == user.workspace_id,
+        Task.done.is_(False),
+        Task.due_date.isnot(None),
+        Task.due_date < today,
+    ).scalar() or 0
+
+    task_cmap = contact_map(db, user.workspace_id, [t.contact_id for t in today_tasks + my_tasks])
+
+    stage_rows = db.query(Deal.stage, func.coalesce(func.sum(Deal.value), 0)) \
+        .filter_by(workspace_id=user.workspace_id).group_by(Deal.stage).all()
+    stage_map = {s: float(v) for s, v in stage_rows}
+    pipeline_totals = {s: round(stage_map.get(s, 0.0), 2) for s in STAGES}
+    pipeline_value = round(sum(pipeline_totals[s] for s in ("new", "talking", "quote_sent")), 2)
+
+    won_this_month = db.query(func.coalesce(func.sum(Deal.value), 0)).filter(
+        Deal.workspace_id == user.workspace_id,
+        Deal.stage == "won",
+        Deal.won_at.isnot(None),
+        Deal.won_at >= month_start,
+        Deal.won_at < next_month,
+    ).scalar() or 0
+
     unpaid_total = db.query(func.coalesce(func.sum(Invoice.total), 0)) \
-        .filter_by(workspace_id=user.workspace_id, status="unpaid").scalar()
+        .filter_by(workspace_id=user.workspace_id, status="unpaid").scalar() or 0
     recent_feedback = db.query(Feedback).filter_by(workspace_id=user.workspace_id) \
-        .order_by(Feedback.created_at.desc()).limit(5).all()
-    my_tasks = [t for t in today_tasks if t.assignee_id == user.id]
+        .order_by(Feedback.created_at.desc(), Feedback.id.desc()).limit(5).all()
+
+    open_stages = ("new", "talking", "quote_sent")
+    deal_agg = {
+        uid: (int(cnt), round(float(val), 2))
+        for uid, cnt, val in db.query(
+            Deal.assignee_id,
+            func.count(Deal.id),
+            func.coalesce(func.sum(Deal.value), 0),
+        ).filter(
+            Deal.workspace_id == user.workspace_id,
+            Deal.assignee_id.isnot(None),
+            Deal.stage.in_(open_stages),
+        ).group_by(Deal.assignee_id).all()
+    }
+    task_agg = {
+        uid: int(cnt)
+        for uid, cnt in db.query(Task.assignee_id, func.count(Task.id)).filter(
+            Task.workspace_id == user.workspace_id,
+            Task.done.is_(False),
+            Task.assignee_id.isnot(None),
+        ).group_by(Task.assignee_id).all()
+    }
     members = db.query(User).filter_by(workspace_id=user.workspace_id).all()
     team_summary = [{
         "id": m.id, "name": m.name, "role": m.role,
-        "open_deals": sum(1 for d in deals if d.assignee_id == m.id
-                          and d.stage in ("new", "talking", "quote_sent")),
-        "open_deal_value": round(sum(d.value for d in deals if d.assignee_id == m.id
-                                     and d.stage in ("new", "talking", "quote_sent")), 2),
-        "open_tasks": sum(1 for t in tasks if t.assignee_id == m.id),
+        "open_deals": deal_agg.get(m.id, (0, 0.0))[0],
+        "open_deal_value": deal_agg.get(m.id, (0, 0.0))[1],
+        "open_tasks": task_agg.get(m.id, 0),
     } for m in members]
     return {
-        "today_tasks": [task_out(db, t) for t in sorted(today_tasks, key=lambda t: t.due_date)],
-        "my_tasks": [task_out(db, t) for t in sorted(my_tasks, key=lambda t: t.due_date)],
+        "today_tasks": [task_out(db, t, user_names, task_cmap) for t in today_tasks],
+        "my_tasks": [task_out(db, t, user_names, task_cmap) for t in my_tasks],
         "team_summary": team_summary,
-        "overdue_count": len(overdue),
+        "overdue_count": int(overdue_count),
         "pipeline_value": pipeline_value,
-        "pipeline_totals": {s: round(sum(d.value for d in deals if d.stage == s), 2) for s in STAGES},
-        "won_this_month": won_this_month,
+        "pipeline_totals": pipeline_totals,
+        "won_this_month": round(float(won_this_month), 2),
         "unpaid_invoice_total": round(float(unpaid_total), 2),
         "contacts_count": db.query(Contact).filter_by(workspace_id=user.workspace_id).count(),
         "recent_feedback": [feedback_out(f) for f in recent_feedback],

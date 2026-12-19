@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: smallcrm-api
+    runtime: docker
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: ./api
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        value: sqlite:////tmp/smallcrm.db
+      - key: UPLOAD_DIR
+        value: /tmp/uploads
+      - key: CORS_ORIGINS
+        value: https://smallcrm-web.onrender.com
+      - key: APP_URL
+        value: https://smallcrm-web.onrender.com
+
+  - type: web
+    name: smallcrm-web
+    runtime: docker
+    dockerfilePath: ./web/Dockerfile
+    dockerContext: ./web
+    plan: free
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        value: https://smallcrm-api.onrender.com

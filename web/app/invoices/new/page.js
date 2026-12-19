@@ -1,12 +1,12 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import ContactPicker from "@/components/ContactPicker";
 import Shell from "@/components/Shell";
 import { api, inr } from "@/lib/api";
 
 export default function NewInvoice() {
   const router = useRouter();
-  const [contacts, setContacts] = useState([]);
   const [deals, setDeals] = useState([]);
   const [contactId, setContactId] = useState("");
   const [dealId, setDealId] = useState("");
@@ -17,8 +17,7 @@ export default function NewInvoice() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api("/contacts").then(setContacts).catch(() => {});
-    api("/deals").then((d) => setDeals(d.deals.filter((x) => x.stage === "won"))).catch(() => {});
+    api("/deals?stage=won&page=1&limit=100").then((d) => setDeals(d.deals || [])).catch(() => {});
   }, []);
 
   function pickDeal(id) {
@@ -60,10 +59,7 @@ export default function NewInvoice() {
               {deals.map((d) => <option key={d.id} value={d.id}>{d.title} · {inr(d.value)}</option>)}
             </select></div>
           <div><label className="label">Customer</label>
-            <select className="input" value={contactId} onChange={(e) => setContactId(e.target.value)}>
-              <option value="">No contact</option>
-              {contacts.map((c) => <option key={c.id} value={c.id}>{c.name}{c.company ? ` · ${c.company}` : ""}</option>)}
-            </select></div>
+            <ContactPicker value={contactId} onChange={setContactId} /></div>
         </div>
 
         <div>

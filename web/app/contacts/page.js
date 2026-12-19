@@ -1,29 +1,54 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import Pagination from "@/components/Pagination";
 import Shell, { AssigneeFilter, assigneeQuery, loadMembers } from "@/components/Shell";
 import { api, downloadCsv, waLink } from "@/lib/api";
 
 const EMPTY = { name: "", phone: "", email: "", company: "", tags: "", source: "", notes: "", assignee_id: "" };
+const LIMIT = 24;
 
 export default function Contacts() {
   const [contacts, setContacts] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [pages, setPages] = useState(1);
+  const [page, setPage] = useState(1);
   const [members, setMembers] = useState([]);
   const [q, setQ] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
   const [filter, setFilter] = useState("");
   const [form, setForm] = useState(EMPTY);
   const [showForm, setShowForm] = useState(false);
+  const [view, setView] = useState("cards");
+  const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  async function load() {
-    const params = new URLSearchParams();
-    if (q) params.set("q", q);
-    const aq = assigneeQuery(filter);
-    if (aq) aq.split("=").forEach((v, i, a) => i === 0 && params.set(a[0], a[1]));
-    setContacts(await api(`/contacts?${params}`));
-  }
-  useEffect(() => { load().catch((e) => setError(e.message)); }, [q, filter]);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQ(q);
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [q]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
+      if (debouncedQ) params.set("q", debouncedQ);
+      const aq = assigneeQuery(filter);
+      if (aq) aq.split("=").forEach((v, i, a) => i === 0 && params.set(a[0], a[1]));
+      const res = await api(`/contacts?${params}`);
+      setContacts(res.items || []);
+      setTotal(res.total || 0);
+      setPages(res.pages || 1);
+    } finally {
+      setLoading(false);
+    }
+  }, [page, debouncedQ, filter]);
+
+  useEffect(() => { load().catch((e) => setError(e.message)); }, [load]);
   useEffect(() => { loadMembers(api).then(setMembers); }, []);
 
   async function add(e) {
@@ -79,41 +104,121 @@ export default function Contacts() {
         </form>
       )}
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <input className="input !w-auto flex-1" placeholder="Search name, phone or company…"
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <input className="input w-full sm:w-auto sm:flex-1" placeholder="Search name, phone, email or company…"
           value={q} onChange={(e) => setQ(e.target.value)} />
-        <AssigneeFilter members={members} value={filter} onChange={setFilter} />
-        <label className="btn-ghost cursor-pointer">
-          ⬆ Import CSV
-          <input type="file" accept=".csv" className="hidden" onChange={importCsv} />
-        </label>
-        <button className="btn-ghost" onClick={() => downloadCsv("/export/contacts.csv", "contacts.csv")}>
-          ⬇ Export CSV
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <AssigneeFilter members={members} value={filter} onChange={(v) => { setFilter(v); setPage(1); }} />
+          <label className="btn-ghost cursor-pointer text-sm">
+            ⬆ Import CSV
+            <input type="file" accept=".csv" className="hidden" onChange={importCsv} />
+          </label>
+          <button className="btn-ghost text-sm" onClick={() => downloadCsv("/export/contacts.csv", "contacts.csv")}>
+            ⬇ Export CSV
+          </button>
+        </div>
       </div>
-      <p className="mb-3 text-xs text-slate-500">
-        Import tip: save your Excel sheet as CSV first. Columns like Name, Mobile, Company are matched automatically.
-      </p>
-
-      {contacts.length === 0 && <p className="card text-slate-500">No contacts yet. Add one, or import your Excel sheet as CSV.</p>}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {contacts.map((c) => (
-          <div key={c.id} className="card">
-            <Link href={`/contacts/${c.id}`} className="text-lg font-black text-slate-900 hover:text-brand">{c.name}</Link>
-            {c.company && <p className="text-sm text-slate-500">{c.company}</p>}
-            {c.phone && <p className="mt-1 text-sm">📞 {c.phone}</p>}
-            {c.email && <p className="text-sm text-slate-600">✉️ {c.email}</p>}
-            <div className="mt-2 flex flex-wrap gap-1">
-              {c.tags && c.tags.split(",").map((t) => <span key={t} className="chip">{t.trim()}</span>)}
-              {c.assignee_name && <span className="chip !bg-amber-100 !text-amber-800">👤 {c.assignee_name}</span>}
-            </div>
-            {waLink(c.phone) && (
-              <a className="mt-3 inline-flex rounded-xl bg-green-600 px-3 py-1.5 text-sm font-bold text-white"
-                href={waLink(c.phone)} target="_blank" rel="noreferrer">💬 WhatsApp</a>
-            )}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500">
+        <p>Import tip: save your Excel sheet as CSV first. Columns like Name, Mobile, Company are matched automatically.</p>
+        <div className="flex items-center gap-3">
+          {total > 0 && <p className="font-semibold tabular-nums text-stone-700">{total.toLocaleString("en-IN")} total contacts</p>}
+          <div className="flex rounded-lg border border-stone-200 bg-white p-0.5">
+            <button
+              type="button"
+              onClick={() => setView("cards")}
+              className={`rounded-md px-2.5 py-1 text-xs font-semibold ${view === "cards" ? "bg-brand text-white" : "text-stone-600 hover:text-stone-900"}`}
+            >
+              Cards
+            </button>
+            <button
+              type="button"
+              onClick={() => setView("table")}
+              className={`rounded-md px-2.5 py-1 text-xs font-semibold ${view === "table" ? "bg-brand text-white" : "text-stone-600 hover:text-stone-900"}`}
+            >
+              Table
+            </button>
           </div>
-        ))}
+        </div>
       </div>
+
+      {!loading && contacts.length === 0 && <p className="card text-stone-500">No contacts found. Add one, or import your Excel sheet as CSV.</p>}
+
+      {view === "table" && contacts.length > 0 && (
+        <div className="card overflow-hidden !p-0">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-canvas text-xs font-semibold uppercase tracking-wide text-stone-500">
+                <tr>
+                  <th className="px-4 py-3">Contact</th>
+                  <th className="px-4 py-3">Phone</th>
+                  <th className="px-4 py-3 hidden md:table-cell">Email</th>
+                  <th className="px-4 py-3 hidden sm:table-cell">Tags</th>
+                  <th className="px-4 py-3 hidden lg:table-cell">Assignee</th>
+                  <th className="px-4 py-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {contacts.map((c) => (
+                  <tr key={c.id} className="hover:bg-stone-50/70">
+                    <td className="px-4 py-3">
+                      <Link href={`/contacts/${c.id}`} className="font-semibold text-stone-900 hover:text-brand">{c.name}</Link>
+                      {c.company && <p className="text-xs text-stone-500">{c.company}</p>}
+                    </td>
+                    <td className="px-4 py-3 tabular-nums text-stone-700">{c.phone || "—"}</td>
+                    <td className="px-4 py-3 hidden md:table-cell text-stone-600">{c.email || "—"}</td>
+                    <td className="px-4 py-3 hidden sm:table-cell">
+                      <div className="flex flex-wrap gap-1">
+                        {c.tags && c.tags.split(",").filter((t) => t.trim()).map((t, idx) => (
+                          <span key={`${t}-${idx}`} className="chip">{t.trim()}</span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 hidden lg:table-cell text-stone-600">{c.assignee_name || "—"}</td>
+                    <td className="px-4 py-3 text-right">
+                      {waLink(c.phone) && (
+                        <a className="inline-flex rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                          href={waLink(c.phone)} target="_blank" rel="noreferrer">WhatsApp</a>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {view === "cards" && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {contacts.map((c) => {
+            const initials = (c.name || "C").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+            return (
+              <div key={c.id} className="card min-w-0 break-words hover:shadow-lift">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-100 font-display text-xs font-bold text-brand">
+                    {initials}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <Link href={`/contacts/${c.id}`} className="block truncate font-display text-base font-bold text-stone-900 hover:text-brand">{c.name}</Link>
+                    {c.company && <p className="truncate text-xs font-medium text-stone-500">{c.company}</p>}
+                  </div>
+                </div>
+                {c.phone && <p className="mt-2.5 text-sm tabular-nums text-stone-700">📞 {c.phone}</p>}
+                {c.email && <p className="truncate text-sm text-stone-600">✉️ {c.email}</p>}
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {c.tags && c.tags.split(",").filter((t) => t.trim()).map((t, idx) => <span key={`${t}-${idx}`} className="chip">{t.trim()}</span>)}
+                  {c.assignee_name && <span className="rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-800">👤 {c.assignee_name}</span>}
+                </div>
+                {waLink(c.phone) && (
+                  <a className="mt-3 inline-flex rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                    href={waLink(c.phone)} target="_blank" rel="noreferrer">💬 WhatsApp</a>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <Pagination page={page} pages={pages} total={total} limit={LIMIT} onPage={setPage} />
     </Shell>
   );
 }

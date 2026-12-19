@@ -1,0 +1,22 @@
+app = "smallcrm-api"
+primary_region = "bom"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  DATABASE_URL = "sqlite:////data/smallcrm.db"
+  UPLOAD_DIR = "/data/uploads"
+  CORS_ORIGINS = "https://smallcrm-web.fly.dev"
+  APP_URL = "https://smallcrm-web.fly.dev"
+
+[mounts]
+  source = "smallcrm_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0

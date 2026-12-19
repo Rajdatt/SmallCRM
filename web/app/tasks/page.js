@@ -1,23 +1,39 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import ContactPicker from "@/components/ContactPicker";
+import Pagination from "@/components/Pagination";
 import Shell, { AssigneeFilter, assigneeQuery, loadMembers } from "@/components/Shell";
 import { api } from "@/lib/api";
 
+const LIMIT = 30;
+
 export default function Tasks() {
   const [tasks, setTasks] = useState([]);
-  const [contacts, setContacts] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [pages, setPages] = useState(1);
+  const [page, setPage] = useState(1);
+  const [showDone, setShowDone] = useState(false);
   const [members, setMembers] = useState([]);
   const [filter, setFilter] = useState("");
   const [form, setForm] = useState({ title: "", due_date: "", contact_id: "", assignee_id: "" });
   const [error, setError] = useState("");
 
-  async function load() {
+  const load = useCallback(async () => {
+    const params = new URLSearchParams({
+      done: String(showDone),
+      page: String(page),
+      limit: String(LIMIT),
+    });
     const aq = assigneeQuery(filter);
-    setTasks(await api(`/tasks${aq ? `?${aq}` : ""}`));
-  }
-  useEffect(() => { load().catch((e) => setError(e.message)); }, [filter]);
+    if (aq) aq.split("=").forEach((v, i, a) => i === 0 && params.set(a[0], a[1]));
+    const res = await api(`/tasks?${params}`);
+    setTasks(res.items || []);
+    setTotal(res.total || 0);
+    setPages(res.pages || 1);
+  }, [showDone, page, filter]);
+
+  useEffect(() => { load().catch((e) => setError(e.message)); }, [load]);
   useEffect(() => {
-    api("/contacts").then(setContacts).catch(() => {});
     loadMembers(api).then(setMembers);
   }, []);
 
@@ -46,9 +62,6 @@ export default function Tasks() {
     load();
   }
 
-  const open = tasks.filter((t) => !t.done);
-  const done = tasks.filter((t) => t.done);
-
   return (
     <Shell title="Follow-ups">
       {error && <p className="card mb-3 font-semibold text-red-700">{error}</p>}
@@ -60,11 +73,7 @@ export default function Tasks() {
           <input className="input" type="date" value={form.due_date}
             onChange={(e) => setForm({ ...form, due_date: e.target.value })} /></div>
         <div><label className="label">Contact</label>
-          <select className="input" value={form.contact_id}
-            onChange={(e) => setForm({ ...form, contact_id: e.target.value })}>
-            <option value="">None</option>
-            {contacts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select></div>
+          <ContactPicker value={form.contact_id} onChange={(v) => setForm({ ...form, contact_id: v })} emptyLabel="None" /></div>
         <div><label className="label">Assigned to</label>
           <select className="input" value={form.assignee_id}
             onChange={(e) => setForm({ ...form, assignee_id: e.target.value })}>
@@ -74,25 +83,38 @@ export default function Tasks() {
         <div className="sm:col-span-2 lg:col-span-5"><button className="btn">Add follow-up</button></div>
       </form>
 
-      <div className="mb-4 flex items-center gap-2">
-        <span className="text-sm font-semibold text-slate-600">Show:</span>
-        <AssigneeFilter members={members} value={filter} onChange={setFilter} />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-semibold text-slate-600">Show:</span>
+          <AssigneeFilter members={members} value={filter} onChange={(v) => { setFilter(v); setPage(1); }} />
+        </div>
+        <div className="flex gap-1 rounded-xl bg-violet-100/70 p-1">
+          <button
+            type="button"
+            className={`rounded-lg px-3 py-1.5 text-sm font-bold ${!showDone ? "bg-white text-brand shadow-sm" : "text-slate-600"}`}
+            onClick={() => { setShowDone(false); setPage(1); }}
+          >
+            Open
+          </button>
+          <button
+            type="button"
+            className={`rounded-lg px-3 py-1.5 text-sm font-bold ${showDone ? "bg-white text-brand shadow-sm" : "text-slate-600"}`}
+            onClick={() => { setShowDone(true); setPage(1); }}
+          >
+            Done
+          </button>
+        </div>
       </div>
 
       <section className="card">
-        {open.length === 0 && <p className="text-slate-500">All caught up 🎉</p>}
-        <ul className="divide-y divide-violet-100">
-          {open.map((t) => <TaskRow key={t.id} task={t} onToggle={toggle} onRemove={remove} />)}
-        </ul>
-        {done.length > 0 && (
-          <>
-            <h2 className="mb-2 mt-5 font-black text-slate-500">Done</h2>
-            <ul className="divide-y divide-violet-100 opacity-60">
-              {done.map((t) => <TaskRow key={t.id} task={t} onToggle={toggle} onRemove={remove} />)}
-            </ul>
-          </>
+        {tasks.length === 0 && (
+          <p className="text-slate-500">{showDone ? "No completed follow-ups yet." : "All caught up 🎉"}</p>
         )}
+        <ul className={`divide-y divide-violet-100 ${showDone ? "opacity-75" : ""}`}>
+          {tasks.map((t) => <TaskRow key={t.id} task={t} onToggle={toggle} onRemove={remove} />)}
+        </ul>
       </section>
+      <Pagination page={page} pages={pages} total={total} limit={LIMIT} onPage={setPage} />
     </Shell>
   );
 }

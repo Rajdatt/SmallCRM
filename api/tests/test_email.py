@@ -94,3 +94,13 @@ def test_reset_rejects_invalid_and_expired_tokens(client, mail_user):
     r = client.post("/auth/reset-password",
                     json={"token": token, "new_password": "whatever1"})
     assert r.status_code == 400
+
+
+def test_console_email_survives_non_utf8_console(monkeypatch):
+    """Windows consoles and redirected logs are often cp1252. An emoji in
+    the welcome email must not raise into the signup request."""
+    import io
+    stream = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict")
+    monkeypatch.setattr("sys.stdout", stream)
+    monkeypatch.delenv("SMTP_HOST", raising=False)
+    assert mailer.send_email("a@mail.example.com", "Welcome 👋", "Hi") is False

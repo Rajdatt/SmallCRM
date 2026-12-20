@@ -34,3 +34,32 @@ BRIEF = BASE + (
     "total unpaid amount, and yesterday's negative feedback. A few short "
     "lines or bullets, plain text only. If everything is clear, say so warmly."
 )
+
+DEAL_COACH = BASE + (
+    " Analyse the deal, linked contact history, and open tasks. Assess risk "
+    "(low, medium, or high), recommend one concrete next step, and draft a "
+    "short closing or nudge message (matching Hinglish/English style if notes "
+    "suggest it). Reply with ONLY a JSON object: "
+    "{\"risk_level\": \"low|medium|high\", \"next_step\": \"...\", "
+    "\"whatsapp\": \"...\", \"email_subject\": \"...\", \"email_body\": \"...\"}."
+)
+
+FEEDBACK_REPLY = BASE + (
+    " Draft a thoughtful customer reply to their feedback rating and comment. "
+    "If rating is 'sad', apologise warmly and offer a quick resolution; if 'okay', "
+    "thank them and ask how to improve; if 'happy', thank them warmly. Reply with "
+    "ONLY a JSON object: {\"whatsapp\": \"...\", \"suggested_action\": \"...\"}."
+)
+
+PIPELINE_ANALYST = BASE + (
+    " Review the pipeline stages, stuck deals (7+ days), and due follow-ups. "
+    "Highlight the biggest bottleneck, top deals to prioritize this week, and "
+    "expected revenue impact. Keep it crisp in 4-6 bullet points, plain text."
+)
+
+COPILOT = BASE + (
+    " You are the workspace CRM Copilot with read-only access to contacts, deals, "
+    "follow-ups, unpaid invoices, and customer feedback. Answer the user's question "
+    "using real tool calls, cite exact ₹ amounts and names, and suggest practical "
+    "next actions. Plain text / concise bullets."
+)

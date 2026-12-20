@@ -26,6 +26,9 @@ def fake_ai(monkeypatch):
             if tools[0]["name"] == "get_contact_context":
                 m = re.search(r"contact_id (\d+)", messages[0]["content"])
                 tool_input = {"contact_id": int(m.group(1))} if m else {}
+            elif tools[0]["name"] == "get_deal_context":
+                m = re.search(r"deal_id (\d+)", messages[0]["content"])
+                tool_input = {"deal_id": int(m.group(1))} if m else {}
             return {
                 "stop_reason": "tool_use",
                 "content": [{"type": "tool_use", "id": "tu1",
@@ -152,3 +155,38 @@ def test_rate_limit(client, owner, fake_ai):
         db.close()
     r = client.get("/agents/morning-brief", headers=owner["headers"])
     assert r.status_code == 429
+
+
+def test_new_agents_and_catalog(client, owner, fake_ai):
+    from app.models import AiUsage as UsageRow
+    db = SessionLocal()
+    try:
+        db.query(UsageRow).filter_by(workspace_id=owner["workspace"]["id"]).delete()
+        db.commit()
+    finally:
+        db.close()
+
+    status = client.get("/agents/status", headers=owner["headers"]).json()
+    assert len(status["agents"]) == 8
+
+    c = _make_contact(client, owner["headers"], name="Coach Contact")
+    deal = client.post("/deals", json={"title": "Coach Deal", "contact_id": c["id"], "value": 25000},
+                       headers=owner["headers"]).json()
+    r = client.post("/agents/deal-coach", json={"deal_id": deal["id"]}, headers=owner["headers"])
+    assert r.status_code == 200, r.text
+    assert "next_step" in r.json() and "risk_level" in r.json()
+
+    slug = owner["workspace"]["slug"]
+    client.post(f"/public/feedback/{slug}", json={"rating": "sad", "comment": "Late delivery", "name": "Ravi"})
+    fb_id = client.get("/feedback", headers=owner["headers"]).json()["items"][0]["id"]
+    r = client.post("/agents/feedback-reply", json={"feedback_id": fb_id}, headers=owner["headers"])
+    assert r.status_code == 200, r.text
+    assert r.json()["whatsapp"]
+
+    r = client.get("/agents/pipeline-analysis", headers=owner["headers"])
+    assert r.status_code == 200, r.text
+    assert r.json()["analysis"]
+
+    r = client.post("/agents/copilot", json={"question": "Any stuck deals?"}, headers=owner["headers"])
+    assert r.status_code == 200, r.text
+    assert r.json()["answer"]

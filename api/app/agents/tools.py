@@ -3,6 +3,7 @@ a tool can never see another workspace's data."""
 from datetime import date, timedelta
 
 from fastapi import HTTPException
+from sqlalchemy import func, or_
 
 from ..models import Activity, Contact, Deal, Feedback, Invoice, Task
 
@@ -24,13 +25,36 @@ TOOL_SCHEMAS = [
         },
     },
     {
+        "name": "search_contacts",
+        "description": "Search contacts in this workspace by name, phone, email, or company (max 15).",
+        "input_schema": {
+            "type": "object",
+            "properties": {"query": {"type": "string"}},
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "get_deal_context",
+        "description": "One deal with its linked contact, recent activities, and unpaid invoices.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"deal_id": {"type": "integer"}},
+            "required": ["deal_id"],
+        },
+    },
+    {
         "name": "list_unpaid_invoices",
-        "description": "All unpaid invoices in this workspace with totals.",
+        "description": "Unpaid invoices in this workspace with totals.",
         "input_schema": {"type": "object", "properties": {}},
     },
     {
         "name": "pipeline_summary",
         "description": "Deal counts and values per pipeline stage, plus deals stuck 7+ days.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "list_recent_feedback",
+        "description": "Recent customer feedback entries and rating counts in this workspace.",
         "input_schema": {"type": "object", "properties": {}},
     },
 ]
@@ -39,7 +63,7 @@ TOOL_SCHEMAS = [
 def _contact_name(db, contact_id):
     if not contact_id:
         return ""
-    c = db.query(Contact).get(contact_id)
+    c = db.get(Contact, contact_id)
     return c.name if c else ""
 
 
@@ -96,19 +120,62 @@ def list_unpaid_invoices(db, workspace_id):
     } for i in invoices]
 
 
+def search_contacts(db, workspace_id, query: str):
+    q = (query or "").strip()
+    base = db.query(Contact).filter_by(workspace_id=workspace_id)
+    if q:
+        like = f"%{q}%"
+        base = base.filter(or_(Contact.name.ilike(like), Contact.phone.ilike(like),
+                               Contact.company.ilike(like), Contact.email.ilike(like)))
+    rows = base.order_by(Contact.created_at.desc()).limit(15).all()
+    return [{"id": c.id, "name": c.name, "company": c.company, "phone": c.phone, "email": c.email} for c in rows]
+
+
+def get_deal_context(db, workspace_id, deal_id: int):
+    d = db.query(Deal).filter_by(id=deal_id, workspace_id=workspace_id).first()
+    if not d:
+        raise HTTPException(404, "Deal not found")
+    contact_ctx = get_contact_context(db, workspace_id, d.contact_id) if d.contact_id else None
+    tasks = db.query(Task).filter_by(deal_id=d.id, workspace_id=workspace_id).limit(10).all()
+    return {
+        "deal": {
+            "id": d.id, "title": d.title, "value": d.value, "stage": d.stage,
+            "expected_close": d.expected_close.isoformat() if d.expected_close else None,
+            "last_moved": d.updated_at.date().isoformat() if d.updated_at else None,
+        },
+        "contact": contact_ctx,
+        "tasks": [{"id": t.id, "title": t.title, "done": bool(t.done),
+                   "due_date": t.due_date.isoformat() if t.due_date else None} for t in tasks],
+    }
+
+
+def list_recent_feedback(db, workspace_id):
+    rows = db.query(Feedback).filter_by(workspace_id=workspace_id).order_by(Feedback.created_at.desc()).limit(15).all()
+    counts = dict(db.query(Feedback.rating, func.count(Feedback.id)).filter_by(
+        workspace_id=workspace_id).group_by(Feedback.rating).all())
+    return {
+        "counts": {r: int(counts.get(r, 0)) for r in ("happy", "okay", "sad")},
+        "recent": [{"id": f.id, "rating": f.rating, "comment": f.comment, "name": f.name,
+                    "phone": f.phone, "created_at": f.created_at.isoformat() if f.created_at else None} for f in rows],
+    }
+
+
 def pipeline_summary(db, workspace_id):
-    deals = db.query(Deal).filter_by(workspace_id=workspace_id).all()
-    stages = {}
-    for d in deals:
-        s = stages.setdefault(d.stage, {"count": 0, "value": 0})
-        s["count"] += 1
-        s["value"] = round(s["value"] + (d.value or 0), 2)
+    stage_rows = db.query(Deal.stage, func.count(Deal.id), func.coalesce(func.sum(Deal.value), 0)).filter_by(
+        workspace_id=workspace_id).group_by(Deal.stage).all()
+    stages = {s: {"count": int(cnt), "value": round(float(val), 2)} for s, cnt, val in stage_rows}
     cutoff = date.today() - timedelta(days=7)
+    stuck_rows = db.query(Deal).filter(
+        Deal.workspace_id == workspace_id,
+        Deal.stage.in_(OPEN_STAGES),
+        Deal.updated_at.isnot(None),
+        Deal.updated_at <= cutoff,
+    ).order_by(Deal.updated_at).limit(20).all()
     stuck = [{
         "id": d.id, "title": d.title, "value": d.value, "stage": d.stage,
         "contact_name": _contact_name(db, d.contact_id),
-        "last_moved": (d.updated_at.date().isoformat() if d.updated_at else None),
-    } for d in deals if d.stage in OPEN_STAGES and d.updated_at and d.updated_at.date() <= cutoff]
+        "last_moved": d.updated_at.date().isoformat() if d.updated_at else None,
+    } for d in stuck_rows]
     return {"stages": stages, "stuck_deals": stuck}
 
 
@@ -124,10 +191,20 @@ def make_dispatch(db, workspace_id):
         if name == "list_due_followups":
             return list_due_followups(db, workspace_id)
         if name == "get_contact_context":
+            if "contact_id" not in tool_input:
+                raise HTTPException(400, "contact_id is required")
             return get_contact_context(db, workspace_id, int(tool_input["contact_id"]))
+        if name == "search_contacts":
+            return search_contacts(db, workspace_id, str(tool_input.get("query", "")))
+        if name == "get_deal_context":
+            if "deal_id" not in tool_input:
+                raise HTTPException(400, "deal_id is required")
+            return get_deal_context(db, workspace_id, int(tool_input["deal_id"]))
         if name == "list_unpaid_invoices":
             return list_unpaid_invoices(db, workspace_id)
         if name == "pipeline_summary":
             return pipeline_summary(db, workspace_id)
+        if name == "list_recent_feedback":
+            return list_recent_feedback(db, workspace_id)
         raise HTTPException(400, f"Unknown tool: {name}")
     return dispatch

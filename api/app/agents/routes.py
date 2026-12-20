@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import current_user
 from ..db import get_db
-from ..models import AiUsage, Contact, Invoice, Task, User, Workspace, utcnow
+from ..models import AiUsage, Contact, Deal, Feedback, Invoice, Task, User, Workspace, utcnow
 from . import prompts, tools
 from .client import ai_configured, require_ai, run_agent
 
@@ -55,7 +55,19 @@ def _parse_drafts(text):
 
 @router.get("/status")
 def agents_status(user: User = Depends(current_user)):
-    return {"configured": ai_configured()}
+    return {
+        "configured": ai_configured(),
+        "agents": [
+            {"id": "copilot", "name": "CRM Copilot", "role": "Multi-tool workspace Q&A and triage", "endpoint": "/agents/copilot"},
+            {"id": "brief", "name": "Morning Brief", "role": "Daily owner digest of tasks, deals, invoices, feedback", "endpoint": "/agents/morning-brief"},
+            {"id": "followup", "name": "Follow-up Drafter", "role": "Drafts WhatsApp & email follow-ups in English/Hinglish", "endpoint": "/agents/followup-draft"},
+            {"id": "summary", "name": "Lead Summariser", "role": "2-3 line summary + next step for any contact", "endpoint": "/agents/contact-summary"},
+            {"id": "deal_coach", "name": "Deal Coach", "role": "Win/risk assessment, next step, and closing nudge", "endpoint": "/agents/deal-coach"},
+            {"id": "reminder", "name": "Payment Collector", "role": "Polite GST invoice payment reminders", "endpoint": "/agents/payment-reminder"},
+            {"id": "feedback_reply", "name": "Feedback Responder", "role": "Customer recovery & thank-you replies", "endpoint": "/agents/feedback-reply"},
+            {"id": "pipeline_analyst", "name": "Pipeline Analyst", "role": "Identifies bottlenecks & stuck deals", "endpoint": "/agents/pipeline-analysis"},
+        ],
+    }
 
 
 @router.get("/usage")
@@ -174,3 +186,85 @@ def morning_brief(user: User = Depends(current_user), db: Session = Depends(get_
               + json.dumps(facts, default=str))
     text = _run(db, user, "brief", prompts.BRIEF, prompt, tool_names=[])
     return {"brief": text, "facts": facts}
+
+
+def _parse_json(text: str) -> dict:
+    cleaned = text.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+    try:
+        data = json.loads(cleaned)
+        return data if isinstance(data, dict) else {}
+    except (ValueError, TypeError):
+        return {}
+
+
+class DealCoachIn(BaseModel):
+    deal_id: int
+
+
+@router.post("/deal-coach")
+def deal_coach(body: DealCoachIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    tools.get_deal_context(db, user.workspace_id, body.deal_id)  # 404 if not ours
+    ws = db.get(Workspace, user.workspace_id)
+    prompt = (
+        f"Coach {user.name} at {ws.name if ws else 'our business'} on deal_id {body.deal_id}. "
+        "First inspect it with get_deal_context."
+    )
+    text = _run(db, user, "deal_coach", prompts.DEAL_COACH, prompt, tool_names=["get_deal_context"])
+    data = _parse_json(text)
+    return {
+        "risk_level": data.get("risk_level") or "medium",
+        "next_step": data.get("next_step") or text,
+        "whatsapp": data.get("whatsapp") or "",
+        "email_subject": data.get("email_subject") or "",
+        "email_body": data.get("email_body") or "",
+    }
+
+
+class FeedbackReplyIn(BaseModel):
+    feedback_id: int
+
+
+@router.post("/feedback-reply")
+def feedback_reply(body: FeedbackReplyIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    fb = db.query(Feedback).filter_by(id=body.feedback_id, workspace_id=user.workspace_id).first()
+    if not fb:
+        raise HTTPException(404, "Feedback not found")
+    ws = db.get(Workspace, user.workspace_id)
+    prompt = (
+        f"Draft a reply from {user.name} at {ws.name if ws else 'our business'} to customer "
+        f"{fb.name or 'Customer'} (rating: {fb.rating}, comment: {fb.comment or 'none'})."
+    )
+    text = _run(db, user, "feedback_reply", prompts.FEEDBACK_REPLY, prompt, tool_names=[])
+    data = _parse_json(text)
+    return {
+        "whatsapp": data.get("whatsapp") or text,
+        "suggested_action": data.get("suggested_action") or "",
+    }
+
+
+@router.get("/pipeline-analysis")
+def pipeline_analysis(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    pipeline = tools.pipeline_summary(db, user.workspace_id)
+    due = tools.list_due_followups(db, user.workspace_id)
+    facts = {"pipeline": pipeline, "due_followups_count": len(due), "due_followups": due[:15]}
+    prompt = "Analyse this pipeline and follow-up snapshot (JSON):\n" + json.dumps(facts, default=str)
+    text = _run(db, user, "pipeline_analyst", prompts.PIPELINE_ANALYST, prompt, tool_names=[])
+    return {"analysis": text, "facts": facts}
+
+
+class CopilotIn(BaseModel):
+    question: str
+
+
+@router.post("/copilot")
+def copilot(body: CopilotIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    q = body.question.strip()
+    if not q:
+        raise HTTPException(400, "Ask a question")
+    ws = db.get(Workspace, user.workspace_id)
+    prompt = (
+        f"Workspace: {ws.name if ws else 'SmallCRM'}. User: {user.name}.\n"
+        f"Question: {q}"
+    )
+    text = _run(db, user, "copilot", prompts.COPILOT, prompt, tool_names=None)
+    return {"answer": text}

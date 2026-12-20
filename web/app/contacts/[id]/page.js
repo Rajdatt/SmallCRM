@@ -47,15 +47,20 @@ export default function ContactDetail() {
       <div className="flex flex-wrap gap-2">
         <Link className="btn-ghost" href="/contacts">← Back</Link>
         {waLink(contact.phone) && (
-          <a className="btn !bg-emerald-600 hover:!bg-emerald-700" href={waLink(contact.phone)} target="_blank" rel="noreferrer">
+          <a className="btn !bg-emerald-700 hover:!bg-emerald-800" href={waLink(contact.phone)} target="_blank" rel="noreferrer">
             💬 WhatsApp
           </a>
         )}
-        <AiDraft endpoint="/agents/followup-draft" payload={{ contact_id: contact.id }} phone={contact.phone} />
         <button className="btn-ghost !border-rose-200 !text-rose-700 hover:!bg-rose-50" onClick={remove}>Delete</button>
       </div>
     }>
-      <div className="mb-6"><AiSummary contactId={contact.id} /></div>
+      <div className="mb-6 space-y-3">
+        <AiSummary contactId={contact.id} />
+        <div className="flex flex-wrap items-start gap-2">
+          <AiDraft endpoint="/agents/followup-draft" payload={{ contact_id: contact.id }} phone={contact.phone}
+            label="Draft a follow-up message" />
+        </div>
+      </div>
       <div className="grid gap-6 lg:grid-cols-12">
         <section className="card space-y-4 lg:col-span-4">
           <div className="flex items-center gap-3">
@@ -96,7 +101,7 @@ export default function ContactDetail() {
 
           {contact.deals.length > 0 && (
             <div className="border-t border-stone-100 pt-3">
-              <h3 className="mb-2 font-display text-sm font-bold text-stone-900">Linked Deals</h3>
+              <h3 className="mb-2 font-display text-sm font-bold text-stone-900">Deals</h3>
               <ul className="space-y-2">
                 {contact.deals.map((d) => (
                   <li key={d.id} className="flex items-center justify-between rounded-lg bg-canvas px-3 py-2 text-sm">
@@ -114,7 +119,7 @@ export default function ContactDetail() {
         </section>
 
         <section className="card lg:col-span-8">
-          <h2 className="mb-4 font-display text-base font-bold text-stone-900">Activity Timeline</h2>
+          <h2 className="mb-4 font-display text-lg font-bold text-stone-900">Activity</h2>
           <form onSubmit={addActivity} className="mb-6 flex flex-col gap-2 sm:flex-row">
             <select className="input sm:!w-36" value={kind} onChange={(e) => setKind(e.target.value)}>
               <option value="note">📝 Note</option>
@@ -126,8 +131,8 @@ export default function ContactDetail() {
           </form>
 
           {contact.activities.length === 0 && (
-            <p className="rounded-xl border border-dashed border-stone-200 p-4 text-sm text-stone-500">
-              No activity logged yet.
+            <p className="text-sm text-stone-600">
+              Nothing logged yet. Add the first note or call above.
             </p>
           )}
           <ul className="space-y-4">

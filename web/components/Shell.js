@@ -11,6 +11,7 @@ const NAV = [
   { href: "/tasks", label: "Follow-ups", icon: CheckIcon },
   { href: "/invoices", label: "Invoices", icon: ReceiptIcon },
   { href: "/feedback", label: "Feedback", icon: ChatIcon },
+  { href: "/agents", label: "AI agents", icon: SparklesIcon },
   { href: "/settings", label: "Settings", icon: CogIcon },
 ];
 
@@ -35,27 +36,32 @@ export default function Shell({ title, children, action }) {
   }
 
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between bg-white">
+    <div className="cover relative flex h-full flex-col justify-between">
+      {/* The spine: one line of running stitch down the bound edge. */}
+      <span aria-hidden="true" className="stitch-y absolute inset-y-3 left-2 opacity-90" />
+
       <div>
-        <div className="flex items-center justify-between border-b border-stone-200 px-4 py-4">
-          <Link href="/dashboard" className="flex items-center gap-2.5 min-w-0">
-            <img src="/logo.svg" alt="SmallCRM" className="h-8 w-8 shrink-0" />
+        <div className="flex items-center justify-between py-5 pl-7 pr-4">
+          <Link href="/dashboard" className="flex min-w-0 items-center gap-3 rounded-md focus-visible:outline-stitch">
+            <img src="/logo.svg" alt="" className="h-9 w-9 shrink-0" />
             <div className="min-w-0">
-              <span className="block font-display text-base font-bold tracking-tight text-stone-900">SmallCRM</span>
-              <span className="block truncate text-xs font-medium text-stone-500">{workspace?.name || "Workspace"}</span>
+              <span className="block font-display text-xl font-bold leading-tight text-white">SmallCRM</span>
+              <span className="block truncate text-xs font-medium text-white/70">{workspace?.name || "Workspace"}</span>
             </div>
           </Link>
           <button
             type="button"
-            className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 lg:hidden"
+            className="rounded-md p-1.5 text-white/80 hover:bg-black/20 focus-visible:outline-stitch lg:hidden"
             onClick={() => setMobileOpen(false)}
             aria-label="Close menu"
           >
             ✕
           </button>
         </div>
+        <span aria-hidden="true" className="stitch-x ml-7 mr-4 block opacity-60" />
 
-        <nav className="space-y-1 px-3 py-4">
+        {/* The open section shows as a paper index tab reaching the page. */}
+        <nav className="space-y-0.5 py-4 pl-5">
           {NAV.map((item) => {
             const active = pathname.startsWith(item.href);
             const Icon = item.icon;
@@ -63,13 +69,14 @@ export default function Shell({ title, children, action }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                aria-current={active ? "page" : undefined}
+                className={`flex items-center gap-3 rounded-l-md py-2 pl-3 pr-4 text-sm transition-colors focus-visible:outline-stitch ${
                   active
-                    ? "bg-brand text-white shadow-sm"
-                    : "text-stone-600 hover:bg-stone-100 hover:text-stone-900"
+                    ? "bg-canvas font-semibold text-khata-deep"
+                    : "font-medium text-white/85 hover:bg-black/15 hover:text-white"
                 }`}
               >
-                <Icon className={`h-4 w-4 shrink-0 ${active ? "text-white" : "text-stone-400"}`} />
+                <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? "text-khata" : "text-white/60"}`} />
                 <span>{item.label}</span>
               </Link>
             );
@@ -77,20 +84,20 @@ export default function Shell({ title, children, action }) {
         </nav>
       </div>
 
-      <div className="border-t border-stone-200 p-3">
-        <div className="flex items-center gap-3 rounded-xl px-2 py-2">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-100 font-display text-sm font-bold text-brand">
+      <div className="pb-4 pl-7 pr-3">
+        <span aria-hidden="true" className="stitch-x mb-4 mr-1 block opacity-60" />
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-stitch font-display text-sm font-bold text-khata-deep">
             {(user?.name || "U").slice(0, 1).toUpperCase()}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-stone-900">{user?.name || "User"}</p>
-            <p className="truncate text-xs capitalize text-stone-500">{user?.role || "member"}</p>
+            <p className="truncate text-sm font-semibold text-white">{user?.name || "User"}</p>
+            <p className="truncate text-xs capitalize text-white/65">{user?.role || "member"}</p>
           </div>
           <button
             type="button"
             onClick={logout}
-            title="Log out"
-            className="rounded-lg px-2 py-1 text-xs font-semibold text-stone-500 hover:bg-stone-100 hover:text-stone-900"
+            className="rounded-md px-2 py-1 text-xs font-semibold text-white/75 hover:bg-black/20 hover:text-white focus-visible:outline-stitch"
           >
             Log out
           </button>
@@ -102,44 +109,42 @@ export default function Shell({ title, children, action }) {
   return (
     <div className="min-h-screen overflow-x-hidden bg-canvas">
       {/* Desktop fixed sidebar */}
-      <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-stone-200 bg-white lg:block">
+      <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-60 lg:block">
         {sidebarContent}
       </aside>
 
       {/* Mobile slide-over drawer */}
       {mobileOpen && (
         <div className="no-print fixed inset-0 z-40 flex lg:hidden">
-          <div className="fixed inset-0 bg-stone-900/40 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
-          <aside className="relative z-50 w-64 max-w-[80vw] border-r border-stone-200 bg-white shadow-xl">
+          <div className="fixed inset-0 bg-stone-900/50" onClick={() => setMobileOpen(false)} />
+          <aside className="relative z-50 w-64 max-w-[80vw] shadow-xl">
             {sidebarContent}
           </aside>
         </div>
       )}
 
       <div className="lg:pl-60">
-        {/* Top bar */}
-        <header className="no-print sticky top-0 z-20 border-b border-stone-200 bg-white/95 backdrop-blur">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-            <div className="flex items-center gap-3 min-w-0">
+        {/* Page head */}
+        <header className="no-print ledger-head sticky top-0 z-20 bg-canvas/95 backdrop-blur">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6 lg:px-8">
+            <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-700 hover:bg-stone-50 lg:hidden"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-khata text-white hover:bg-khata-dark lg:hidden"
                 onClick={() => setMobileOpen(true)}
                 aria-label="Open navigation"
               >
                 <MenuIcon className="h-5 w-5" />
               </button>
-              <div className="min-w-0">
-                <h1 className="truncate font-display text-xl font-bold tracking-tight text-stone-900 sm:text-2xl">
-                  {title}
-                </h1>
-              </div>
+              <h1 className="truncate font-display text-2xl font-bold leading-tight text-stone-900 sm:text-[1.75rem]">
+                {title}
+              </h1>
             </div>
             {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
           </div>
         </header>
 
-        <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
           {children}
         </main>
       </div>
@@ -190,6 +195,9 @@ function ReceiptIcon({ className }) {
 }
 function ChatIcon({ className }) {
   return <svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z" /></svg>;
+}
+function SparklesIcon({ className }) {
+  return <svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z" /></svg>;
 }
 function CogIcon({ className }) {
   return <svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>;

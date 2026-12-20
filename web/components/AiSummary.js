@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Slip, { PencilIcon } from "@/components/Slip";
 import { api } from "@/lib/api";
 
 // On-demand AI lead summary card (button, not automatic, to save cost).
@@ -23,17 +24,24 @@ export default function AiSummary({ contactId }) {
   }
 
   return (
-    <section className="card">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="font-display text-sm font-bold text-stone-900">✨ AI summary</h3>
-        <button type="button" className="btn-ghost !px-2.5 !py-1 text-xs" onClick={load} disabled={loading}>
-          {loading ? "Thinking…" : summary ? "Refresh" : "Summarise"}
+    <section>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <h3 className="font-display text-base font-bold text-stone-900">Where things stand</h3>
+          {!summary && !error && (
+            <p className="text-sm text-stone-600">Last talk, deal stage and next step, in two or three lines.</p>
+          )}
+        </div>
+        <button type="button" className="btn-draft" onClick={load} disabled={loading}>
+          <PencilIcon />
+          {loading ? "Writing…" : summary ? "Write it again" : "Summarise this contact"}
         </button>
       </div>
-      {error && <p className="mt-2 text-sm font-semibold text-red-700">{error}</p>}
-      {summary && <p className="mt-2 whitespace-pre-wrap text-sm text-stone-700">{summary}</p>}
-      {!summary && !error && (
-        <p className="mt-2 text-sm text-slate-500">Last talk, deal stage and next step — in 2-3 lines.</p>
+      {error && <p role="alert" className="mt-2 text-sm font-semibold text-rose-700">{error}</p>}
+      {summary && (
+        <Slip className="mt-3">
+          <p className="max-w-[75ch] whitespace-pre-wrap leading-relaxed">{summary}</p>
+        </Slip>
       )}
     </section>
   );

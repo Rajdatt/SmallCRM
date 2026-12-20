@@ -1,8 +1,14 @@
-import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { Anek_Latin } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
-const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta" });
+// Anek Latin (Ek Type, Mumbai). The width axis is loaded so headings can
+// run condensed while body text stays at normal width.
+const anek = Anek_Latin({
+  subsets: ["latin"],
+  axes: ["wdth"],
+  variable: "--font-anek",
+  display: "swap",
+});
 
 export const metadata = {
   title: "SmallCRM — The simple CRM for teams of 3 to 25",
@@ -11,7 +17,7 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={`${inter.variable} ${jakarta.variable}`}>
+    <html lang="en" className={anek.variable}>
       <body className="font-sans">{children}</body>
     </html>
   );

@@ -65,7 +65,7 @@ export default function Tasks() {
 
   return (
     <Shell title="Follow-ups">
-      {error && <p className="card mb-3 font-semibold text-red-700">{error}</p>}
+      {error && <p role="alert" className="card mb-3 font-semibold text-rose-700">{error}</p>}
       <form onSubmit={add} className="card mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div className="lg:col-span-2"><label className="label">What to do? *</label>
           <input className="input" required placeholder="e.g. Call Ramesh about quote" value={form.title}
@@ -86,20 +86,20 @@ export default function Tasks() {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold text-slate-600">Show:</span>
+          <span className="text-sm font-medium text-stone-600">Show</span>
           <AssigneeFilter members={members} value={filter} onChange={(v) => { setFilter(v); setPage(1); }} />
         </div>
-        <div className="flex gap-1 rounded-xl bg-violet-100/70 p-1">
+        <div className="flex gap-1 rounded-md bg-stone-200/70 p-1">
           <button
             type="button"
-            className={`rounded-lg px-3 py-1.5 text-sm font-bold ${!showDone ? "bg-white text-brand shadow-sm" : "text-slate-600"}`}
+            className={`rounded px-3 py-1 text-sm font-semibold ${!showDone ? "bg-white text-stone-900 shadow-sm" : "text-stone-600"}`}
             onClick={() => { setShowDone(false); setPage(1); }}
           >
             Open
           </button>
           <button
             type="button"
-            className={`rounded-lg px-3 py-1.5 text-sm font-bold ${showDone ? "bg-white text-brand shadow-sm" : "text-slate-600"}`}
+            className={`rounded px-3 py-1 text-sm font-semibold ${showDone ? "bg-white text-stone-900 shadow-sm" : "text-stone-600"}`}
             onClick={() => { setShowDone(true); setPage(1); }}
           >
             Done
@@ -109,9 +109,9 @@ export default function Tasks() {
 
       <section className="card">
         {tasks.length === 0 && (
-          <p className="text-slate-500">{showDone ? "No completed follow-ups yet." : "All caught up 🎉"}</p>
+          <p className="text-sm text-stone-600">{showDone ? "No completed follow-ups yet." : "All caught up 🎉 Add the next follow-up above."}</p>
         )}
-        <ul className={`divide-y divide-violet-100 ${showDone ? "opacity-75" : ""}`}>
+        <ul className={`divide-y divide-stone-200 ${showDone ? "opacity-75" : ""}`}>
           {tasks.map((t) => <TaskRow key={t.id} task={t} onToggle={toggle} onRemove={remove} />)}
         </ul>
       </section>
@@ -122,26 +122,25 @@ export default function Tasks() {
 
 function TaskRow({ task, onToggle, onRemove }) {
   return (
-    <li className="flex items-start gap-3 py-3">
+    <li className="flex flex-wrap items-start gap-x-3 gap-y-1 py-3 first:pt-0 last:pb-0">
       <input type="checkbox" checked={task.done} onChange={() => onToggle(task)}
-        className="mt-1 h-5 w-5 accent-violet-700" />
-      <span className="flex-1">
-        <span className={`font-semibold ${task.done ? "line-through" : ""}`}>{task.title}</span>
-        <span className="block text-xs text-slate-500">
+        className="mt-0.5 h-5 w-5 accent-brand" />
+      <span className="min-w-0 flex-1">
+        <span className={`font-semibold text-stone-900 ${task.done ? "line-through" : ""}`}>{task.title}</span>
+        <span className="block text-xs text-stone-600">
           {task.contact_name && `${task.contact_name} · `}
           {task.assignee_name && `👤 ${task.assignee_name}`}
         </span>
       </span>
       {task.due_date && (
-        <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${
-          task.overdue ? "bg-red-100 text-red-700" : "bg-violet-100 text-violet-800"}`}>
-          {task.overdue ? "Overdue · " : ""}{task.due_date}
+        <span className={`mt-0.5 text-xs font-semibold tabular-nums ${task.overdue ? "text-rose-700" : "text-stone-600"}`}>
+          {task.overdue ? `Overdue since ${task.due_date}` : task.due_date}
         </span>
       )}
       {task.contact_id && !task.done && (
         <AiDraft endpoint="/agents/followup-draft" payload={{ followup_id: task.id }} phone={task.contact_phone} />
       )}
-      <button className="text-sm font-bold text-red-500" onClick={() => onRemove(task)}>Delete</button>
+      <button className="mt-0.5 text-xs font-semibold text-rose-700 hover:underline" onClick={() => onRemove(task)}>Delete</button>
     </li>
   );
 }

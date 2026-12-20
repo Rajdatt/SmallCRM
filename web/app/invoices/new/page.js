@@ -50,7 +50,7 @@ export default function NewInvoice() {
 
   return (
     <Shell title="New invoice">
-      {error && <p className="card mb-3 font-semibold text-red-700">{error}</p>}
+      {error && <p role="alert" className="card mb-3 font-semibold text-rose-700">{error}</p>}
       <form onSubmit={submit} className="card space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <div><label className="label">From a won deal (optional)</label>
@@ -63,7 +63,7 @@ export default function NewInvoice() {
         </div>
 
         <div>
-          <h2 className="mb-2 font-black">Items</h2>
+          <h2 className="mb-2 font-display text-lg font-bold text-stone-900">Items</h2>
           <div className="space-y-2">
             {items.map((item, idx) => (
               <div key={idx} className="grid grid-cols-12 gap-2">
@@ -76,7 +76,7 @@ export default function NewInvoice() {
                 <input className="input col-span-5 sm:col-span-3" type="number" min="0" step="any"
                   placeholder="Rate ₹" value={item.rate}
                   onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, rate: e.target.value } : x))} />
-                <button type="button" className="col-span-3 font-bold text-red-500 sm:col-span-1"
+                <button type="button" aria-label="Remove item" className="col-span-3 rounded-md font-bold text-rose-700 hover:bg-rose-50 sm:col-span-1"
                   onClick={() => setItems(items.filter((_, i) => i !== idx))}>✕</button>
               </div>
             ))}
@@ -96,10 +96,10 @@ export default function NewInvoice() {
               onChange={(e) => setNotes(e.target.value)} /></div>
         </div>
 
-        <div className="rounded-2xl bg-violet-50 p-4 text-right">
+        <div className="ml-auto w-full max-w-xs space-y-1 text-right tabular-nums">
           <p>Subtotal: <b>{inr(subtotal)}</b></p>
           <p>GST ({gst || 0}%): <b>{inr(gstAmount)}</b></p>
-          <p className="text-xl font-black">Total: {inr(subtotal + gstAmount)}</p>
+          <p className="border-t-2 border-stone-900 pt-2 font-display text-2xl font-bold">Total: {inr(subtotal + gstAmount)}</p>
         </div>
         <button className="btn">Create invoice</button>
       </form>

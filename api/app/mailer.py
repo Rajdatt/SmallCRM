@@ -7,6 +7,7 @@ with zero setup, and tests can capture mail without an SMTP server.
 """
 import os
 import smtplib
+import sys
 from email.message import EmailMessage
 
 # Captured mail in console mode (dev/tests). Each item:
@@ -28,13 +29,24 @@ def _html_wrap(title: str, body_html: str) -> str:
 </div>"""
 
 
+def _log(line: str):
+    """Print to the server console without ever raising. A console that
+    cannot show emoji (Windows cp1252, redirected output) must not turn a
+    signup into a 500."""
+    try:
+        print(line)
+    except UnicodeEncodeError:
+        enc = getattr(sys.stdout, "encoding", None) or "ascii"
+        print(line.encode(enc, errors="replace").decode(enc))
+
+
 def send_email(to: str, subject: str, text: str, html: str = None) -> bool:
     """Send one email. Returns True if handed to SMTP, False in console mode
     or on failure (failures are logged, never raised into the request)."""
     host = os.environ.get("SMTP_HOST", "").strip()
     if not host:
         OUTBOX.append({"to": to, "subject": subject, "text": text, "html": html})
-        print(f"[email:console] To: {to} | Subject: {subject}\n{text}\n---")
+        _log(f"[email:console] To: {to} | Subject: {subject}\n{text}\n---")
         return False
     port = int(os.environ.get("SMTP_PORT", "587"))
     user = os.environ.get("SMTP_USER", "").strip()
@@ -56,7 +68,7 @@ def send_email(to: str, subject: str, text: str, html: str = None) -> bool:
             smtp.send_message(msg)
         return True
     except Exception as exc:  # log and carry on — mail must not break the app
-        print(f"[email:error] To: {to} | Subject: {subject} | {exc}")
+        _log(f"[email:error] To: {to} | Subject: {subject} | {exc}")
         return False
 
 

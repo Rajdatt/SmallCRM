@@ -76,8 +76,8 @@ export default function Contacts() {
     <Shell title="Contacts" action={
       <button className="btn" onClick={() => setShowForm(!showForm)}>+ Add contact</button>
     }>
-      {message && <p className="card mb-3 font-semibold text-green-700">{message}</p>}
-      {error && <p className="card mb-3 font-semibold text-red-700">{error}</p>}
+      {message && <p role="status" className="card mb-3 font-semibold text-emerald-700">{message}</p>}
+      {error && <p role="alert" className="card mb-3 font-semibold text-rose-700">{error}</p>}
 
       {showForm && (
         <form onSubmit={add} className="card mb-4 grid gap-3 sm:grid-cols-2">
@@ -122,18 +122,18 @@ export default function Contacts() {
         <p>Import tip: save your Excel sheet as CSV first. Columns like Name, Mobile, Company are matched automatically.</p>
         <div className="flex items-center gap-3">
           {total > 0 && <p className="font-semibold tabular-nums text-stone-700">{total.toLocaleString("en-IN")} total contacts</p>}
-          <div className="flex rounded-lg border border-stone-200 bg-white p-0.5">
+          <div className="flex gap-1 rounded-md bg-stone-200/70 p-1">
             <button
               type="button"
               onClick={() => setView("cards")}
-              className={`rounded-md px-2.5 py-1 text-xs font-semibold ${view === "cards" ? "bg-brand text-white" : "text-stone-600 hover:text-stone-900"}`}
+              className={`rounded px-2.5 py-0.5 text-xs font-semibold ${view === "cards" ? "bg-white text-stone-900 shadow-sm" : "text-stone-600 hover:text-stone-900"}`}
             >
               Cards
             </button>
             <button
               type="button"
               onClick={() => setView("table")}
-              className={`rounded-md px-2.5 py-1 text-xs font-semibold ${view === "table" ? "bg-brand text-white" : "text-stone-600 hover:text-stone-900"}`}
+              className={`rounded px-2.5 py-0.5 text-xs font-semibold ${view === "table" ? "bg-white text-stone-900 shadow-sm" : "text-stone-600 hover:text-stone-900"}`}
             >
               Table
             </button>
@@ -147,7 +147,7 @@ export default function Contacts() {
         <div className="card overflow-hidden !p-0">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-canvas text-xs font-semibold uppercase tracking-wide text-stone-500">
+              <thead className="whitespace-nowrap border-b border-stone-200 text-xs font-semibold text-stone-500">
                 <tr>
                   <th className="px-4 py-3">Contact</th>
                   <th className="px-4 py-3">Phone</th>
@@ -176,7 +176,7 @@ export default function Contacts() {
                     <td className="px-4 py-3 hidden lg:table-cell text-stone-600">{c.assignee_name || "—"}</td>
                     <td className="px-4 py-3 text-right">
                       {waLink(c.phone) && (
-                        <a className="inline-flex rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                        <a className="inline-flex rounded-lg bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800"
                           href={waLink(c.phone)} target="_blank" rel="noreferrer">WhatsApp</a>
                       )}
                     </td>
@@ -193,13 +193,13 @@ export default function Contacts() {
           {contacts.map((c) => {
             const initials = (c.name || "C").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
             return (
-              <div key={c.id} className="card min-w-0 break-words hover:shadow-lift">
+              <div key={c.id} className="card min-w-0 break-words">
                 <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-100 font-display text-xs font-bold text-brand">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-100 font-display text-sm font-bold text-brand">
                     {initials}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <Link href={`/contacts/${c.id}`} className="block truncate font-display text-base font-bold text-stone-900 hover:text-brand">{c.name}</Link>
+                    <Link href={`/contacts/${c.id}`} className="block truncate font-display text-lg font-bold leading-tight text-stone-900 hover:text-brand">{c.name}</Link>
                     {c.company && <p className="truncate text-xs font-medium text-stone-500">{c.company}</p>}
                   </div>
                 </div>
@@ -207,10 +207,10 @@ export default function Contacts() {
                 {c.email && <p className="truncate text-sm text-stone-600">✉️ {c.email}</p>}
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
                   {c.tags && c.tags.split(",").filter((t) => t.trim()).map((t, idx) => <span key={`${t}-${idx}`} className="chip">{t.trim()}</span>)}
-                  {c.assignee_name && <span className="rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-800">👤 {c.assignee_name}</span>}
+                  {c.assignee_name && <span className="inline-flex items-center px-1 py-0.5 text-xs font-medium text-stone-600">👤 {c.assignee_name}</span>}
                 </div>
                 {waLink(c.phone) && (
-                  <a className="mt-3 inline-flex rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                  <a className="mt-3 inline-flex rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
                     href={waLink(c.phone)} target="_blank" rel="noreferrer">💬 WhatsApp</a>
                 )}
               </div>

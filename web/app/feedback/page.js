@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Pagination from "@/components/Pagination";
 import Shell from "@/components/Shell";
+import Slip, { PencilIcon } from "@/components/Slip";
 import { api, getWorkspace, waLink } from "@/lib/api";
 
 const EMOJI = { happy: "😀", okay: "😐", sad: "😞" };
@@ -10,6 +11,8 @@ const LIMIT = 24;
 export default function Feedback() {
   const [data, setData] = useState(null);
   const [page, setPage] = useState(1);
+  const [replies, setReplies] = useState({});
+  const [replyingId, setReplyingId] = useState(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const workspace = typeof window !== "undefined" ? getWorkspace() : null;
@@ -22,19 +25,35 @@ export default function Feedback() {
 
   useEffect(() => { load().catch((e) => setError(e.message)); }, [load]);
 
+  async function draftReply(f) {
+    setReplyingId(f.id);
+    setError("");
+    try {
+      const res = await api("/agents/feedback-reply", {
+        method: "POST",
+        body: JSON.stringify({ feedback_id: f.id }),
+      });
+      setReplies((prev) => ({ ...prev, [f.id]: res }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setReplyingId(null);
+    }
+  }
+
   return (
     <Shell title="Customer feedback">
-      {error && <p className="card mb-3 font-semibold text-red-700">{error}</p>}
+      {error && <p role="alert" className="card mb-3 font-semibold text-rose-700">{error}</p>}
       <section className="card mb-4">
-        <h2 className="font-black">Your feedback link 💬</h2>
-        <p className="mt-1 text-sm text-slate-600">
+        <h2 className="font-display text-lg font-bold text-stone-900">Your feedback link</h2>
+        <p className="mt-1 max-w-[65ch] text-sm text-stone-600">
           Share this on WhatsApp, print it on your bill, or put it in your shop.
           Customers tap one emoji — no long survey.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <input className="input flex-1" readOnly value={link} />
           <button className="btn" onClick={() => { navigator.clipboard.writeText(link); setCopied(true); }}>
-            {copied ? "Copied ✅" : "Copy link"}
+            {copied ? "Copied" : "Copy link"}
           </button>
           <a className="btn-ghost" href={link} target="_blank" rel="noreferrer">Open</a>
         </div>
@@ -42,28 +61,52 @@ export default function Feedback() {
 
       {data && (
         <>
-          <div className="mb-4 grid grid-cols-3 gap-3">
+          <div className="card mb-4 grid grid-cols-3 divide-x divide-stone-200 !p-0">
             {Object.entries(data.counts).map(([rating, count]) => (
-              <div key={rating} className="card text-center">
-                <p className="text-3xl">{EMOJI[rating]}</p>
-                <p className="text-xl font-black">{count}</p>
-                <p className="text-xs font-bold uppercase text-slate-500">{rating}</p>
+              <div key={rating} className="flex items-center justify-center gap-3 px-3 py-4">
+                <span className="text-3xl leading-none">{EMOJI[rating]}</span>
+                <span>
+                  <span className="block font-display text-2xl font-bold leading-none tabular-nums text-stone-900">{count}</span>
+                  <span className="block text-xs font-medium capitalize text-stone-600">{rating}</span>
+                </span>
               </div>
             ))}
           </div>
-          {data.items.length === 0 && <p className="card text-slate-500">No feedback yet. Share your link above.</p>}
+          {data.items.length === 0 && <p className="card text-stone-600">No feedback yet. Share the link above with a customer to get the first one.</p>}
           <div className="grid gap-3 sm:grid-cols-2">
             {data.items.map((f) => (
               <div key={f.id} className="card min-w-0 break-words">
                 <p className="text-2xl">{EMOJI[f.rating]}</p>
-                {f.comment && <p className="mt-1 font-semibold">“{f.comment}”</p>}
-                <p className="mt-1 text-sm text-slate-500">
+                {f.comment && <p className="mt-1 font-semibold text-stone-900">“{f.comment}”</p>}
+                <p className="mt-1 text-sm text-stone-600">
                   {f.name || "Customer"}{f.phone ? ` · ${f.phone}` : ""} ·{" "}
                   {new Date(f.created_at).toLocaleString("en-IN")}
                 </p>
-                {waLink(f.phone) && (
-                  <a className="mt-2 inline-flex rounded-xl bg-green-600 px-3 py-1.5 text-sm font-bold text-white"
-                    href={waLink(f.phone)} target="_blank" rel="noreferrer">💬 Reply on WhatsApp</a>
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  {waLink(f.phone) && (
+                    <a className="inline-flex rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                      href={waLink(f.phone)} target="_blank" rel="noreferrer">💬 Reply on WhatsApp</a>
+                  )}
+                  <button
+                    type="button"
+                    className="btn-draft !py-1.5"
+                    disabled={replyingId === f.id}
+                    onClick={() => draftReply(f)}
+                  >
+                    <PencilIcon />
+                    {replyingId === f.id ? "Writing…" : replies[f.id] ? "Draft another reply" : "Draft a reply"}
+                  </button>
+                </div>
+                {replies[f.id] && (
+                  <Slip className="mt-3">
+                    <p className="whitespace-pre-wrap">{replies[f.id].whatsapp}</p>
+                    {replies[f.id].suggested_action && (
+                      <p className="mt-2 border-t border-dashed border-slip-edge pt-2">
+                        <span className="font-semibold">Also worth doing:</span> {replies[f.id].suggested_action}
+                      </p>
+                    )}
+                    <p className="slip-note mt-2">Draft only. Nothing is sent until you send it.</p>
+                  </Slip>
                 )}
               </div>
             ))}

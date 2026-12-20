@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Slip, { PencilIcon } from "@/components/Slip";
 import { api } from "@/lib/api";
 
 // On-demand AI morning brief card for the dashboard.
@@ -21,19 +22,27 @@ export default function AiBrief() {
   }
 
   return (
-    <section className="card mb-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display text-base font-bold text-stone-900">✨ Morning brief</h2>
-        <button type="button" className="btn-ghost !px-2.5 !py-1 text-xs" onClick={load} disabled={loading}>
-          {loading ? "Thinking…" : brief ? "Refresh" : "Get brief"}
+    <section className="mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <h2 className="font-display text-lg font-bold text-stone-900">Morning brief</h2>
+          {!brief && !error && (
+            <p className="text-sm text-stone-600">
+              Follow-ups, stuck deals, unpaid amount and yesterday&apos;s feedback, in one short note.
+            </p>
+          )}
+        </div>
+        <button type="button" className="btn-draft" onClick={load} disabled={loading}>
+          <PencilIcon />
+          {loading ? "Writing…" : brief ? "Write it again" : "Write today's brief"}
         </button>
       </div>
-      {error && <p className="mt-2 text-sm font-semibold text-red-700">{error}</p>}
-      {brief
-        ? <p className="mt-2 whitespace-pre-wrap text-sm text-stone-700">{brief}</p>
-        : !error && <p className="mt-2 text-sm text-slate-500">
-            Follow-ups, stuck deals, unpaid amount and yesterday&apos;s feedback — in one short brief.
-          </p>}
+      {error && <p role="alert" className="mt-2 text-sm font-semibold text-rose-700">{error}</p>}
+      {brief && (
+        <Slip className="mt-3">
+          <p className="max-w-[75ch] whitespace-pre-wrap leading-relaxed">{brief}</p>
+        </Slip>
+      )}
     </section>
   );
 }

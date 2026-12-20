@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
+import { PencilIcon } from "@/components/Slip";
 import { api, waLink } from "@/lib/api";
 
 // "AI draft" button + panel. Draft-only: shows WhatsApp/email drafts with
 // Copy buttons and a prefilled WhatsApp link. Nothing is sent from here.
-export default function AiDraft({ endpoint, payload, phone, label = "✨ AI draft" }) {
+export default function AiDraft({ endpoint, payload, phone, label = "Draft a message" }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [draft, setDraft] = useState(null);
@@ -35,40 +36,45 @@ export default function AiDraft({ endpoint, payload, phone, label = "✨ AI draf
     : null;
 
   return (
-    <span className="inline-block">
-      <button type="button" className="btn-ghost !px-2.5 !py-1 text-xs" onClick={generate}>
+    <span className={open ? "contents" : "inline-block"}>
+      <button type="button" className="btn-draft" onClick={generate} disabled={loading}>
+        <PencilIcon />
         {label}
       </button>
       {open && (
-        <span className="mt-2 block rounded-xl border border-violet-200 bg-violet-50 p-3 text-left">
-          {loading && <span className="text-sm text-slate-500">Writing draft…</span>}
-          {error && <span className="text-sm font-semibold text-red-700">{error}</span>}
+        <span className="slip order-last mt-1 block w-full basis-full text-left">
+          {loading && <span className="block">Writing a draft…</span>}
+          {error && <span role="alert" className="block font-semibold text-rose-800">{error}</span>}
           {draft && (
-            <span className="block space-y-3">
+            <span className="block max-w-[70ch] space-y-4">
               <span className="block">
-                <span className="label">WhatsApp</span>
-                <span className="block whitespace-pre-wrap text-sm text-stone-800">{draft.whatsapp}</span>
-                <span className="mt-1 flex gap-2">
+                <span className="block text-xs font-bold">WhatsApp</span>
+                <span className="mt-0.5 block whitespace-pre-wrap">{draft.whatsapp}</span>
+                <span className="mt-2 flex flex-wrap gap-2">
                   <button type="button" className="btn-ghost !px-2.5 !py-1 text-xs"
                     onClick={() => copy(draft.whatsapp, "wa")}>
-                    {copied === "wa" ? "Copied ✓" : "Copy"}
+                    {copied === "wa" ? "Copied" : "Copy"}
                   </button>
                   {wa && (
-                    <a className="btn !bg-emerald-600 !px-2.5 !py-1 text-xs hover:!bg-emerald-700"
+                    <a className="btn !bg-emerald-700 !px-2.5 !py-1 text-xs hover:!bg-emerald-800"
                       href={wa} target="_blank" rel="noreferrer">Open in WhatsApp</a>
                   )}
                 </span>
               </span>
-              <span className="block">
-                <span className="label">Email{draft.email_subject ? ` — ${draft.email_subject}` : ""}</span>
-                <span className="block whitespace-pre-wrap text-sm text-stone-800">{draft.email_body}</span>
-                <button type="button" className="btn-ghost mt-1 !px-2.5 !py-1 text-xs"
+              <span className="block border-t border-dashed border-slip-edge pt-3">
+                <span className="block text-xs font-bold">Email</span>
+                {draft.email_subject && (
+                  <span className="mt-0.5 block font-semibold">{draft.email_subject}</span>
+                )}
+                <span className="mt-0.5 block whitespace-pre-wrap">{draft.email_body}</span>
+                <button type="button" className="btn-ghost mt-2 !px-2.5 !py-1 text-xs"
                   onClick={() => copy(
                     (draft.email_subject ? `Subject: ${draft.email_subject}\n\n` : "") + draft.email_body,
                     "email")}>
-                  {copied === "email" ? "Copied ✓" : "Copy"}
+                  {copied === "email" ? "Copied" : "Copy"}
                 </button>
               </span>
+              <span className="slip-note block">Draft only. Nothing is sent until you send it.</span>
             </span>
           )}
         </span>

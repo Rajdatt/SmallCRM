@@ -2,43 +2,114 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  @apply bg-canvas text-stone-900 antialiased;
+@layer base {
+  body {
+    @apply bg-canvas text-stone-900 antialiased;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  /* One family, two widths: headings run condensed like shop signage,
+     reading text runs at normal width. */
+  h1, h2, h3, .font-display {
+    font-family: var(--font-anek), system-ui, sans-serif;
+    font-stretch: 84%;
+    letter-spacing: 0.002em;
+  }
+
+  /* Amounts line up in columns, the way they do in a ledger. */
+  table, .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid theme("colors.brand.DEFAULT");
+    outline-offset: 2px;
+  }
+
+  code {
+    @apply rounded bg-stone-100 px-1 py-0.5 text-[0.85em] text-stone-800;
+  }
 }
 
-h1, h2, h3, .font-display {
-  font-family: var(--font-jakarta), system-ui, sans-serif;
-}
+@layer components {
+  .input {
+    @apply w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition-colors placeholder:text-stone-400 focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:bg-stone-100 disabled:text-stone-500;
+  }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
+  .label {
+    @apply mb-1 block text-[13px] font-medium text-stone-600;
+  }
 
-.input {
-  @apply w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20;
-}
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-50;
+  }
 
-.label {
-  @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500;
-}
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-md border border-stone-300 bg-white px-3.5 py-2 text-sm font-semibold text-stone-700 transition-colors hover:border-stone-400 hover:bg-stone-50 disabled:opacity-50;
+  }
 
-.btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-hover disabled:opacity-50;
-}
+  /* Asks an AI agent for a draft. Same yellow as the slip it produces. */
+  .btn-draft {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-slip-edge bg-slip px-2.5 py-1 text-xs font-semibold text-slip-ink transition-colors hover:bg-[#FFEB94] disabled:opacity-50;
+  }
 
-.btn-ghost {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg border border-stone-200 bg-white px-3.5 py-2 text-sm font-semibold text-stone-700 transition hover:bg-stone-50 disabled:opacity-50;
-}
+  .card {
+    @apply rounded-xl border border-stone-200 bg-white p-5;
+  }
 
-.card {
-  @apply rounded-2xl border border-stone-200 bg-white p-5 transition-shadow;
-}
+  .chip {
+    @apply inline-flex items-center rounded bg-violet-50 px-2 py-0.5 text-xs font-medium text-brand;
+  }
 
-.chip {
-  @apply inline-flex items-center rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-brand;
+  /* A tear-off sheet from the duplicate book: perforated along the top. */
+  .slip {
+    @apply bg-slip px-4 pb-3.5 pt-5 text-sm text-slip-ink;
+    border-radius: 0 0 4px 4px;
+    -webkit-mask: radial-gradient(circle 3.5px at 6px 0, #0000 97%, #000) 0 0 / 12px 100% repeat-x;
+    mask: radial-gradient(circle 3.5px at 6px 0, #0000 97%, #000) 0 0 / 12px 100% repeat-x;
+  }
+
+  .slip-note {
+    @apply text-xs font-medium text-slip-ink/70;
+  }
+
+  /* The cloth cover: woven texture under the khata red. */
+  .cover {
+    @apply bg-khata text-white;
+    background-image:
+      repeating-linear-gradient(0deg, rgb(255 255 255 / 0.04) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(90deg, rgb(0 0 0 / 0.07) 0 1px, transparent 1px 3px);
+  }
+
+  /* Running stitch, as thread: vertical and horizontal. */
+  .stitch-y {
+    width: 2px;
+    border-radius: 1px;
+    background: repeating-linear-gradient(180deg, theme("colors.stitch") 0 9px, transparent 9px 15px);
+  }
+
+  .stitch-x {
+    height: 2px;
+    border-radius: 1px;
+    background: repeating-linear-gradient(90deg, theme("colors.stitch") 0 9px, transparent 9px 15px);
+  }
+
+  /* The double rule printed across the head of every ledger page. */
+  .ledger-head {
+    border-bottom: 3px double rgb(155 28 44 / 0.45);
+  }
+
+  /* Rubber-stamp status mark. */
+  .stamp {
+    @apply inline-flex items-center rounded-sm border-[1.5px] border-current px-1.5 py-px text-xs font-bold;
+    font-stretch: 84%;
+    letter-spacing: 0.04em;
+  }
 }
 
 @media print {
   .no-print { display: none !important; }
   body { background: white; }
+  .card { border: 0; }
 }

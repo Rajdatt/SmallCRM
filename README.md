@@ -94,7 +94,9 @@ together.
    docker compose up --build
    ```
 
-   The first run takes a few minutes. It is ready when the log shows
+   The first run takes a few minutes: it downloads and builds everything,
+   then MySQL creates its database, which alone can take several minutes on a
+   slower computer. It is ready when the log shows
    `Uvicorn running on http://0.0.0.0:8000`.
 
 4. Open <http://localhost:3000> and choose **Create your workspace**. There is
@@ -246,6 +248,7 @@ variables before starting the API.
 | `CORS_ORIGINS` | `http://localhost:3000` | Website addresses allowed to call the API, comma separated. |
 | `APP_URL` | `http://localhost:3000` | Website address used in email links. |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | API address the browser calls. Read when the website is built. |
+| `DB_WAIT_SECONDS` | `60` (Docker: `1800`) | How long the API waits for the database when it starts. |
 | `UPLOAD_DIR` | `api/data/uploads` | Where uploaded logos are stored. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | empty | Email sending. Left empty, emails are printed in the API log instead. |
 | `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` | placeholders | Docker's MySQL credentials. |
@@ -257,6 +260,11 @@ variables before starting the API.
 - **"Something went wrong" on every page, or sign-up does nothing.** The
   website cannot reach the API. Check <http://localhost:8000/health> opens. If
   it does, make sure you opened the site at `http://localhost:3000` exactly.
+- **The log keeps saying "waiting for the database to start".** MySQL is
+  creating its database, which happens only on the first start and can take
+  many minutes on a slow disk. The website opens before that, but sign-up
+  works only once the log shows `Uvicorn running`. The API waits up to 30
+  minutes; raise `DB_WAIT_SECONDS` in `.env` if you need longer.
 - **I forgot my password and no email arrived.** Without SMTP settings, emails
   are printed, not sent. Look in the API terminal, or run
   `docker compose logs api`, and open the reset link shown there. The same
@@ -265,9 +273,11 @@ variables before starting the API.
   the left-hand number in the `ports` lines of `docker-compose.yml`. If you
   move the API port, update `NEXT_PUBLIC_API_URL` and rebuild with
   `docker compose up --build`.
-- **The API cannot log in to MySQL after I changed the passwords.** MySQL only
-  reads the passwords the first time it starts. To start over with the new
-  ones, run `docker compose down -v`. This deletes the database.
+- **The API stops with "The database refused the login".** This happens when
+  you change the MySQL passwords in `.env` after the first start, because
+  MySQL only reads them once. Put the old ones back, or start over with the
+  new ones by running `docker compose down -v`. That deletes the database and
+  uploaded logos.
 - **I changed `NEXT_PUBLIC_API_URL` and nothing happened.** It is built into
   the website, so rebuild: `docker compose up --build`.
 - **AI buttons say AI is switched off.** The API did not get the key. With

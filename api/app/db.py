@@ -10,6 +10,7 @@ import os
 import time
 
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./smallcrm.db")
@@ -26,22 +27,47 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 Base = declarative_base()
 
 
-def wait_for_db(retries: int = 30, delay: float = 2.0):
+# MySQL error codes that waiting cannot fix: wrong user or password (1045),
+# no rights on the database (1044), database does not exist (1049).
+_DB_SETUP_ERRORS = {1044, 1045, 1049}
+
+
+def wait_for_db(timeout: float = None, delay: float = 2.0):
     """Wait for the database to accept connections (Docker MySQL startup).
+
+    Waits up to DB_WAIT_SECONDS (default 60). Docker Compose sets it much
+    higher, because MySQL creates its database on the first start and that
+    takes minutes on a slow disk. Anything waiting cannot fix, such as wrong
+    credentials or a missing driver package, fails straight away.
     No-op fast path for SQLite."""
     if DATABASE_URL.startswith("sqlite"):
         return
-    last_exc = None
-    for attempt in range(1, retries + 1):
+    if timeout is None:
+        timeout = float(os.environ.get("DB_WAIT_SECONDS") or 60)
+    start = time.monotonic()
+    last_note = None
+    while True:
         try:
             with engine.connect() as conn:
                 conn.execute(text("SELECT 1"))
             return
-        except Exception as exc:  # DB not up yet
-            last_exc = exc
-            print(f"[db] waiting for database ({attempt}/{retries})…")
+        except DBAPIError as exc:  # maybe just not up yet
+            args = getattr(getattr(exc, "orig", None), "args", None) or (None,)
+            if args[0] in _DB_SETUP_ERRORS:
+                raise RuntimeError(
+                    f"The database refused the login: {args}. Check the user, password "
+                    "and database name. With Docker, MySQL keeps the MYSQL_* values "
+                    "from its first start; see the README troubleshooting section."
+                ) from exc
+            waited = time.monotonic() - start
+            if waited >= timeout:
+                raise RuntimeError(
+                    f"Database not reachable after {int(waited)} seconds: {exc}") from exc
+            if last_note is None or waited - last_note >= 15:
+                last_note = waited
+                print(f"[db] waiting for the database to start ({int(waited)}s so far): {exc.orig}",
+                      flush=True)
             time.sleep(delay)
-    raise RuntimeError(f"Database not reachable after {retries} tries: {last_exc}")
 
 
 def get_db():

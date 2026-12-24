@@ -1,0 +1,9 @@
+# Local data and tooling never belong in the image.
+.venv
+*.db
+data
+.env*
+__pycache__
+.pytest_cache
+.benchmarks
+tests

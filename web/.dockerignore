@@ -1,0 +1,5 @@
+# Built inside the image. Copying these from the host would overwrite the
+# image's own Linux packages with ones built for your computer.
+node_modules
+.next
+.env*

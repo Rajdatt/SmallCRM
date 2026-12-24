@@ -25,6 +25,7 @@ from .models import (Activity, Contact, Deal, Feedback, Invite, Invoice, Invoice
                      PasswordResetToken, Task, User, Workspace, utcnow)
 
 wait_for_db()
+print("[db] connected, creating any missing tables", flush=True)
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="SmallCRM API")
